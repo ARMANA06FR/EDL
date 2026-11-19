@@ -754,7 +754,7 @@ function chifBuildDoc(){
 }
 function chifExportDoc(){
   const doc=chifBuildDoc();
-  const name=(S.v.rdv?S.v.rdv+' ':'')+'Chiffrage.html';
+  const name=(S.v.rdv?safeFilePart(S.v.rdv)+'-EDL-':'')+'Chiffrage.html';
   const blob=new Blob([doc],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 }
@@ -1020,8 +1020,7 @@ async function ensureCloudDir(pickIfMissing){
 async function syncToCloudFolder(){
   const dir=await ensureCloudDir(true);
   if(!dir)return;
-  const base=(S.v.rdv||S.v.date||'EDL').toString().replace(/[^\w\-]+/g,'_').slice(0,40);
-  const fname=base+'_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
+  const fname=docName('json').replace(/\.json$/i,'')+'_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';
   try{
     const fh=await dir.getFileHandle(fname,{create:true});
     const w=await fh.createWritable();
@@ -1057,7 +1056,7 @@ function renderLib(){
   let h='<h2>Mes EDL</h2>';
   h+='<p class="lg">Enregistre plusieurs constats sur cet appareil, puis envoie-les vers le cloud (OneDrive, Google Drive, etc.) pour les rouvrir ailleurs.</p>';
   h+='<div class="it"><div class="hd"><b>Sauvegarde rapide</b></div>';
-  h+='<div class="g"><label class="f">Nom de la sauvegarde<input id="libName" value="'+esc(S.v._libName||((S.v.adr||'')+(S.v.date?' — '+S.v.date:''))||'')+'" placeholder="Ex. 12 rue X — sortie 13/11"></label></div>';
+  h+='<div class="g"><label class="f">Nom de la sauvegarde<input id="libName" value="'+esc(S.v._libName||defaultLibName()||'')+'" placeholder="Ex. 12341911261-EDL _ 12 rue X"></label></div>';
   h+='<div class="act"><button class="btn p sm" data-act="libSave">Enregistrer l’EDL en cours</button>';
   h+='<button class="btn sm" data-act="libShareCloud">Partager / enregistrer vers le cloud</button></div>';
   h+='<p class="lg" style="margin-top:8px"><b>Sur smartphone :</b> utilise « Partager / enregistrer vers le cloud » puis choisis <b>OneDrive</b>, Drive, Files… C’est la méthode la plus fiable. Le « dossier cloud » dépend de ce qu’Android affiche (souvent Drive + stockage local uniquement).</p></div>';
@@ -1093,7 +1092,7 @@ function renderLib(){
   return h;
 }
 async function shareJsonToCloud(){
-  const name='EDL_'+(S.v.rdv||S.v.date||new Date().toISOString().slice(0,10))+'.json';
+  const name=docName('json');
   const data=JSON.stringify(snapshotEDL());
   const file=new File([data],name,{type:'application/json'});
   try{
@@ -1112,8 +1111,22 @@ async function shareJsonToCloud(){
     msg('JSON téléchargé — déplace-le ensuite dans OneDrive');
   }catch(e2){msg('Partage impossible sur cet appareil')}
 }
+function formatRdvDate(iso){
+  // YYYY-MM-DD → JJMMAA
+  const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return '';
+  return m[3]+m[2]+m[1].slice(2);
+}
+function autoFillRdv(){
+  const num=String(S.v.clientNum||'').trim();
+  const dpart=formatRdvDate(S.v.date);
+  if(!num||!dpart)return false;
+  S.v.rdv=num+dpart+'1';
+  return true;
+}
 function applyClientToEDL(c){
   if(!c)return;
+  if(c.num!=null)S.v.clientNum=c.num;
   if(c.statut!=null)S.v.statut=c.statut;
   if(c.name!=null)S.v.client=c.name;
   if(c.email!=null)S.v.cliente=c.email;
@@ -1122,11 +1135,13 @@ function applyClientToEDL(c){
   if(c.cp!=null)S.v.ccp=c.cp;
   if(c.ville!=null)S.v.cville=c.ville;
   if(c.rep!=null){S.v.clientrep=c.rep;if(c.rep)S.v['_show_clientrep']=true;}
-  save();msg('Client « '+(c.name||'')+' » appliqué à l’EDL');
+  autoFillRdv();
+  save();msg('Client « '+(c.name||'')+' » appliqué à l’EDL'+(S.v.rdv?' — N° RDV : '+S.v.rdv:''));
 }
 function clientFromEDL(){
   return {
     id:uid(),
+    num:S.v.clientNum||'',
     statut:S.v.statut||'',
     name:S.v.client||'',
     email:S.v.cliente||'',
@@ -1143,21 +1158,22 @@ function renderClients(){
   h+='<div class="act"><button class="btn p sm" data-act="cliAdd">Ajouter un client</button><button class="btn sm" data-act="cliFromEdl">Enregistrer le client de cet EDL</button></div>';
   if(CLIENTS.length){
     h+=`<div class="it"><div class="hd"><b>Remplir rapidement l’EDL en cours</b></div>
-      <div class="act"><select id="cliPick" style="flex:1;min-width:160px"><option value="">— Choisir un client —</option>${CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name||'Sans nom')}</option>`).join('')}</select>
+      <div class="act"><select id="cliPick" style="flex:1;min-width:160px"><option value="">— Choisir un client —</option>${CLIENTS.map(c=>`<option value="${c.id}">${esc((c.num?c.num+' — ':'')+(c.name||'Sans nom'))}</option>`).join('')}</select>
       <button class="btn p sm" data-act="cliPickUse">Appliquer à l’EDL</button></div></div>`;
   }
   if(!CLIENTS.length)h+='<p class="lg">Aucun client enregistré pour le moment.</p>';
   CLIENTS.forEach((c,i)=>{
     const open=S.v['_cliEdit']===c.id;
-    h+=`<div class="it"><div class="hd"><b>${esc(c.name||'Sans nom')}</b><span class="hd-actions">
+    h+=`<div class="it"><div class="hd"><b>${esc((c.num?c.num+' — ':'')+(c.name||'Sans nom'))}</b><span class="hd-actions">
       <button class="btn sm" data-act="cliUse" data-id="${c.id}" title="Remplir l’onglet Général">Utiliser</button>
       <button class="btn sm" data-act="cliEdit" data-id="${c.id}">${open?'Fermer':'Modifier'}</button>
       <button class="mini d" data-act="cliDel" data-id="${c.id}" title="Supprimer">×</button>
     </span></div>`;
     if(!open){
-      h+=`<div class="lg">${[c.statut,c.email,c.phone,c.adr,c.cp,c.ville].filter(Boolean).map(esc).join(' · ')||'—'}${c.rep?'<br>Rep. : '+esc(c.rep):''}</div>`;
+      h+=`<div class="lg">${[c.num&&('N° '+c.num),c.statut,c.email,c.phone,c.adr,c.cp,c.ville].filter(Boolean).map(esc).join(' · ')||'—'}${c.rep?'<br>Rep. : '+esc(c.rep):''}</div>`;
     }else{
       h+=`<div class="g">
+        <label class="f">N° Client<input type="number" inputmode="numeric" data-cli="${c.id}" data-cf="num" value="${esc(c.num||'')}" placeholder="Ex. 1234"></label>
         <label class="f">Nom / raison sociale<input data-cli="${c.id}" data-cf="name" value="${esc(c.name||'')}"></label>
         <label class="f">Statut<select data-cli="${c.id}" data-cf="statut"><option value="">—</option>${CLIENT_STATUTS.map(o=>`<option${c.statut===o?' selected':''}>${esc(o)}</option>`).join('')}</select></label>
         <label class="f">E-mail<input data-cli="${c.id}" data-cf="email" value="${esc(c.email||'')}"></label>
@@ -1641,7 +1657,7 @@ function renderCore(){
       ${fld(['cadr','Adresse du client'])}${fld(['ccp','Code postal'])}${fld(['cville','Ville'])}
     </div>`;
     if(CLIENTS.length){
-      h+=`<div class="act" style="margin-top:8px"><select id="cliPickGen" style="flex:1;min-width:160px"><option value="">— Depuis le répertoire —</option>${CLIENTS.map(c=>`<option value="${c.id}">${esc(c.name||'Sans nom')}</option>`).join('')}</select>
+      h+=`<div class="act" style="margin-top:8px"><select id="cliPickGen" style="flex:1;min-width:160px"><option value="">— Depuis le répertoire —</option>${CLIENTS.map(c=>`<option value="${c.id}">${esc((c.num?c.num+' — ':'')+(c.name||'Sans nom'))}</option>`).join('')}</select>
         <button class="btn p sm" data-act="cliPickUseGen">Remplir</button>
         <button class="btn sm" data-act="gotoCli">Gérer</button></div>`;
     }else{
@@ -1930,12 +1946,12 @@ document.addEventListener('click',e=>{
     else S.locS=(S.locS||[]).filter(x=>x.id!==d.id);
     render();save();return;
   }
-  if(d.act==='cliAdd'){CLIENTS.push({id:uid(),statut:'',name:'',email:'',phone:'',adr:'',cp:'',ville:'',rep:''});S.v['_cliEdit']=CLIENTS[CLIENTS.length-1].id;saveClients();render();return}
+  if(d.act==='cliAdd'){CLIENTS.push({id:uid(),num:'',statut:'',name:'',email:'',phone:'',adr:'',cp:'',ville:'',rep:''});S.v['_cliEdit']=CLIENTS[CLIENTS.length-1].id;saveClients();render();return}
   if(d.act==='cliFromEdl'){
     const c=clientFromEDL();
-    if(!c.name&&!c.email&&!c.phone){msg('Aucun client renseigné dans l’EDL');return}
+    if(!c.name&&!c.email&&!c.phone&&!c.num){msg('Aucun client renseigné dans l’EDL');return}
     const existing=CLIENTS.find(x=>x.name&&c.name&&x.name.toLowerCase()===c.name.toLowerCase());
-    if(existing){Object.assign(existing,{statut:c.statut||existing.statut,email:c.email||existing.email,phone:c.phone||existing.phone,adr:c.adr||existing.adr,cp:c.cp||existing.cp,ville:c.ville||existing.ville,rep:c.rep||existing.rep});msg('Client mis à jour dans le répertoire')}
+    if(existing){Object.assign(existing,{num:c.num||existing.num,statut:c.statut||existing.statut,email:c.email||existing.email,phone:c.phone||existing.phone,adr:c.adr||existing.adr,cp:c.cp||existing.cp,ville:c.ville||existing.ville,rep:c.rep||existing.rep});msg('Client mis à jour dans le répertoire')}
     else{CLIENTS.push(c);msg('Client ajouté au répertoire')}
     saveClients();render();return;
   }
@@ -2052,7 +2068,16 @@ function onIn(e){
     return}
   if(t.dataset.catcat){catCat=t.value;render();return}
   if(t.dataset.catedit){return}
-  if(t.dataset.k&&!t.classList.contains('c')){S.v[t.dataset.k]=t.value;save();const o=$('#tot');if(o)o.textContent=total()}
+  if(t.dataset.k&&!t.classList.contains('c')){
+    S.v[t.dataset.k]=t.value;
+    if(t.dataset.k==='date'||t.dataset.k==='clientNum'){
+      if(autoFillRdv()&&t.dataset.k==='date'){
+        const rdvEl=document.querySelector('input[data-k="rdv"]');
+        if(rdvEl)rdvEl.value=S.v.rdv||'';
+      }
+    }
+    save();const o=$('#tot');if(o)o.textContent=total()
+  }
 }
 document.addEventListener('input',onIn);
 document.addEventListener('change',async e=>{
@@ -2214,7 +2239,18 @@ function buildDoc(){
   const h=recap();
   return '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>État des lieux — EDL 06 IMMO</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}body{font:14px/1.4 system-ui,sans-serif;margin:20px;color:#17252d;max-width:900px}table{border-collapse:separate;border-spacing:0 6px;width:100%;margin:6px 0 16px;font-size:13px}td,th{border:1px solid #e2e6e8;padding:7px 9px;text-align:left;vertical-align:top}tr td:first-child,tr th:first-child{border-radius:8px 0 0 8px}tr td:last-child,tr th:last-child{border-radius:0 8px 8px 0}th{background:#eef3f5;font-weight:600}h2{margin:20px 0 4px;font-size:17px}img{max-width:280px;max-height:280px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px}.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:18px 22px;margin-bottom:14px;text-align:center}.hdband .brand{font-weight:800;font-size:22px;letter-spacing:.06em;display:block}.hdband .sub{font-size:13px;opacity:.9;display:block}.hdband .subname{font-size:15px;font-weight:600;display:block;margin-top:8px}.hdband .subsiren{font-size:13px;opacity:.9;display:block;margin-top:2px}.sum{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}.sc{font-size:12px;padding:5px 10px;border-radius:20px;color:#333;font-weight:500}@media print{body{margin:8mm}}</style><body>'+h;
 }
-const docName=(ext='html')=>(S.v.rdv?S.v.rdv+' ':'')+'EDL.'+ext;
+function safeFilePart(s){return String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim()}
+function docName(ext='html'){
+  const rdv=safeFilePart(S.v.rdv);
+  const base=rdv?(rdv+'-EDL'):('EDL_'+(S.v.date||new Date().toISOString().slice(0,10)));
+  return base+'.'+ext;
+}
+function defaultLibName(){
+  const rdv=safeFilePart(S.v.rdv);
+  const rest=[S.v.adr,S.v.date].filter(Boolean).join(' — ');
+  if(rdv)return rdv+'-EDL'+(rest?' _ '+rest:'');
+  return rest||'';
+}
 const doExportHtml=async()=>{
   const doc=buildDoc(),name=docName('html');
   try{const d=window.claude&&await claude.use('downloads');
@@ -2284,7 +2320,7 @@ const doShare=async()=>{
 $('#shr').onclick=()=>confirmIfIncomplete('partager',doShare);
 $('#rcls').onclick=()=>{$('#recap').classList.remove('show');$('#recap').innerHTML='';$('#rcls').style.display='none'};
 $('#expj').onclick=async()=>{
-  const name='EDL_'+(S.v.date||new Date().toISOString().slice(0,10))+'.json';
+  const name=docName('json');
   const payload={v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
   const data=JSON.stringify(payload);
   const nPh=Object.values(payload.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
@@ -2403,7 +2439,7 @@ async function exportDecompte(){
     <table><tr><th>Bien</th><td>${esc(S.v.adr||'')}</td></tr><tr><th>Locataire sortant</th><td>${esc(S.v.sor||'')}</td></tr><tr><th>N° RDV</th><td>${esc(S.v.rdv||'')}</td></tr><tr><th>Date</th><td>${esc(S.v.date||'')}</td></tr></table>
     <table><tr><th>Pièce</th><th>Élément</th><th>État entrée</th><th>État sortie</th><th>Observations</th><th>Coût</th></tr>${rows}</table>
     <h2>Total retenu : ${total.toFixed(2).replace('.',',')} €</h2>`;
-  const name=(S.v.rdv?S.v.rdv+' ':'')+'Décompte.html';
+  const name=(S.v.rdv?safeFilePart(S.v.rdv)+'-EDL-':'')+'Décompte.html';
   const doc='<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Décompte — EDL 06 IMMO</title><style>body{font:14px/1.4 system-ui,sans-serif;margin:20px;color:#17252d;max-width:900px}table{border-collapse:separate;border-spacing:0 6px;width:100%;margin:6px 0 16px;font-size:13px}td,th{border:1px solid #e2e6e8;padding:7px 9px;text-align:left;vertical-align:top}th{background:#eef3f5;font-weight:600}.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:18px 22px;margin-bottom:14px}.hdband .brand{font-weight:800;font-size:22px;letter-spacing:.06em;display:block}.hdband .sub{font-size:13px;opacity:.9}</style><body>'+h;
   try{const d=window.claude&&await claude.use('downloads');if(d){await d.save({filename:name,data:doc});return}}catch(e){if(e&&e.code==='declined')return}
   const blob=new Blob([doc],{type:'text/html'});
