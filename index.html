@@ -1523,19 +1523,6 @@ function coherenceIssues(){
     const hasPh=!!(S.ph[r.id]&&S.ph[r.id].length);
     if(tabDone(r.id)&&!hasEtat&&!hasSan&&!hasPh)
       add('err','Pièce « '+(r.n||r.id)+' » marquée terminée sans aucun état ni photo');
-    // Éléments partiels : observation ou détail sans état (hors blocs NV)
-    Object.keys(S.v).forEach(k=>{
-      if(k.indexOf(pre)!==0||isMetaKey(k))return;
-      if(!/b$/.test(k)&&!/c\d+$/.test(k))return;
-      const base=k.replace(/b$/,'').replace(/c\d+$/,'');
-      const st=S.v[base+'s'];
-      if(hasVal(S.v[k])&&!hasVal(st)){
-        const nm=S.v[base+'nm']||base.slice(pre.length);
-        // Ignorer si bloc sans état (prises, éclairage…)
-        if(NOETAT.has(nm))return;
-        add('warn','« '+(r.n||'')+' / '+nm+' » : détail saisi sans état (NF/BE/EU…)');
-      }
-    });
   });
   // --- Onglets commencés non terminés ---
   incompleteTabs().forEach(n=>add('warn','Onglet « '+n+' » commencé mais non marqué terminé'));
