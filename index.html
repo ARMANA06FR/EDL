@@ -903,12 +903,49 @@ function loadLS(){
   if(!isObj(S.x))S.x={};
   if(!isObj(S.san))S.san={};
   if(!isObj(S.ph))S.ph={};
+  // Photos depuis IndexedDB (prioritaire si disponibles)
+  try{
+    const req=indexedDB.open('edl06',1);
+    req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('ph'))db.createObjectStore('ph')};
+    req.onsuccess=()=>{
+      try{
+        const db=req.result;
+        const tx=db.transaction('ph','readonly');
+        const g=tx.objectStore('ph').get('current');
+        g.onsuccess=()=>{
+          const val=g.result;
+          if(isObj(val)&&Object.keys(val).length){
+            const nNew=Object.values(val).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
+            const nOld=Object.values(S.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
+            if(nNew>=nOld){S.ph=val;try{render()}catch(e){}}
+          }
+        };
+      }catch(e){console.warn('IDB get',e)}
+    };
+  }catch(e){}
 }
 loadLS();
 let tm;
 function msg(t){$('#st').textContent=t;clearTimeout(tm);tm=setTimeout(()=>$('#st').textContent='',2500)}
 function save(){try{localStorage.setItem('edl1',JSON.stringify({v:S.v,rooms:S.rooms,tab:S.tab,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif}))}catch(e){msg('Sauvegarde impossible')}}
-function savePh(){try{localStorage.setItem('edl1p',JSON.stringify(S.ph))}catch(e){msg('Mémoire pleine : exporte avant de continuer')}}
+function savePh(){
+  // 1) IndexedDB (prioritaire, grande capacité)
+  try{
+    const req=indexedDB.open('edl06',1);
+    req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('ph'))db.createObjectStore('ph')};
+    req.onsuccess=()=>{
+      try{
+        const db=req.result;
+        const tx=db.transaction('ph','readwrite');
+        tx.objectStore('ph').put(S.ph||{},'current');
+      }catch(e){console.warn('IDB put',e)}
+    };
+    req.onerror=()=>console.warn('IDB open',req.error);
+  }catch(e){console.warn('IDB',e)}
+  // 2) localStorage (secours, peut échouer si trop de photos)
+  try{localStorage.setItem('edl1p',JSON.stringify(S.ph))}
+  catch(e){console.warn('localStorage photos plein',e)}
+}
 /* ===== Répertoire clients (persistant) ===== */
 let CLIENTS=[];
 function loadClients(){
@@ -941,7 +978,10 @@ function applySnapshot(j){
   S.iv=Array.isArray(j.iv)?j.iv:[];
   S.an=Array.isArray(j.an)&&j.an.length?j.an:fresh().an;
   S.kl=Array.isArray(j.kl)&&j.kl.length?j.kl:fresh().kl;
-  S.ph=isObj(j.ph)?j.ph:{};
+  try{
+    if(isObj(j.ph))S.ph=(typeof structuredClone==='function')?structuredClone(j.ph):JSON.parse(JSON.stringify(j.ph));
+    else S.ph={};
+  }catch(e){S.ph=isObj(j.ph)?j.ph:{}}
   S.san=isObj(j.san)?j.san:{};
   S.locE=Array.isArray(j.locE)?j.locE:[];
   S.locS=Array.isArray(j.locS)?j.locS:[];
@@ -2409,8 +2449,18 @@ function applyImport(j,mode,keepStates){
   try{
     const newBaseline=mode==='sortie'?clone({v,rooms,x,san,iv,kl,locE,locS}):(isObj(j.baseline)?clone(j.baseline):null);
     S.v=v;S.rooms=rooms;S.cp=cp;S.x=x;S.iv=iv;S.san=san;S.an=an;S.kl=kl;
-    // Photos : copie défensive (évite référence partagée / perte à l’import)
-    S.ph=isObj(ph)?JSON.parse(JSON.stringify(ph)):{};
+    // Photos : copie défensive (ne jamais perdre les photos du JSON)
+    try{
+      if(isObj(ph)){
+        S.ph=(typeof structuredClone==='function')?structuredClone(ph):JSON.parse(JSON.stringify(ph));
+      }else if(j.ph&&typeof j.ph==='object'){
+        S.ph=(typeof structuredClone==='function')?structuredClone(j.ph):JSON.parse(JSON.stringify(j.ph));
+      }else{S.ph={}}
+    }catch(ePh){
+      console.warn('clone photos',ePh);
+      // Dernier recours : référence directe (mieux que perdre les photos)
+      S.ph=isObj(ph)?ph:(isObj(j.ph)?j.ph:{});
+    }
     S.locE=locE;S.locS=locS;
     S.baseline=newBaseline;S.chif=isObj(j.chif)?j.chif:null;
     if(mode==='sortie'){
@@ -2466,7 +2516,7 @@ function applyImport(j,mode,keepStates){
     }
     S.tab='gen';
     try{save()}catch(e){console.warn(e)}
-    try{savePh()}catch(e){console.warn(e);msg('Photos présentes mais mémoire locale saturée — garde le fichier JSON')}
+    try{savePh()}catch(e){console.warn(e)}
     render();
     const nPh=Object.values(S.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
     const baseMsg=mode==='sortie'?'Repris pour la sortie — photos effacées (volontaire), relis chaque pièce'
