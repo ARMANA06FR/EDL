@@ -1141,7 +1141,7 @@ async function shareJsonToCloud(){
   try{
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:'EDL JSON',text:'Sauvegarde état des lieux'});
-      msg('Choisis OneDrive (ou un autre cloud) dans le menu de partage');
+      markJsonExported();msg('Choisis OneDrive (ou un autre cloud) dans le menu de partage');
       return;
     }
   }catch(e){if(e&&e.name==='AbortError')return}
@@ -1151,7 +1151,7 @@ async function shareJsonToCloud(){
     const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
     a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
-    msg('JSON téléchargé — déplace-le ensuite dans OneDrive');
+    markJsonExported();msg('JSON téléchargé — déplace-le ensuite dans OneDrive');
   }catch(e2){msg('Partage impossible sur cet appareil')}
 }
 function formatRdvDate(iso){
@@ -1273,6 +1273,8 @@ const chip=(k,v,l,t,col)=>{
   return `<button class="c${on?' on':''}" data-k="${esc(k)}" data-v="${esc(v)}"${MULTI_KEYS.has(k)?' data-multi="1"':''}${col?` style="--c:var(${col});--t:#fff"`:''}${t?` title="${esc(t)}"`:''}>${esc(l)}</button>`;
 };
 if('serviceWorker' in navigator){navigator.serviceWorker.register('service-worker.js').catch(()=>{})}
+// Stockage persistant : évite que le navigateur purge l'EDL en cours si le téléphone manque de place
+try{if(navigator.storage&&navigator.storage.persist){navigator.storage.persisted().then(p=>{if(!p)return navigator.storage.persist()}).catch(()=>{})}}catch(e){}
 
 const sel=(k,o,noOther)=>{
   const opts=(o||[]).filter(x=>x!=='Autre');
@@ -2023,6 +2025,7 @@ document.addEventListener('click',e=>{
   if(d.act==='impEntreeKeep'){applyImport(pendingImport,'entree',true);pendingImport=null;hideModal()}
   if(d.act==='impEntreeClear'){applyImport(pendingImport,'entree',false);pendingImport=null;hideModal()}
   if(d.act==='modalcancel'){window._modalOk=null;hideModal();return}
+  if(d.act==='modalExpJson'){window._modalOk=null;hideModal();if(typeof doExportJson==='function')doExportJson();return}
   if(d.act==='modalok'){const fn=window._modalOk;window._modalOk=null;hideModal();if(fn)fn();return}
   if(d.act==='showrep'){S.v['_show_'+d.k]=true;render();save();return}
   if(d.act==='duploc'){
@@ -2386,25 +2389,49 @@ function openPrintPdf(){
   setTimeout(run,400);
   msg('Choisis « Enregistrer au format PDF », puis ferme l’aperçu');
   // Retirer l’iframe après impression
-  const cleanup=()=>{try{frame.remove()}catch(e){}};
+  let cleaned=false;
+  const cleanup=()=>{if(cleaned)return;cleaned=true;try{frame.remove()}catch(e){}setTimeout(()=>remindJson(),400)};
   frame.contentWindow.onafterprint=cleanup;
   setTimeout(cleanup,120000);
 }
 const doExportPdf=async()=>{openPrintPdf()};
 $('#exp').onclick=()=>confirmIfIncomplete('exporter en PDF',doExportPdf);
 $('#exphtml').onclick=()=>confirmIfIncomplete('exporter en HTML',doExportHtml);
+function edlSig(){
+  const s=JSON.stringify({v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif});
+  let a=5381;for(let i=0;i<s.length;i++)a=((a<<5)+a+s.charCodeAt(i))|0;
+  return s.length+':'+a;
+}
+function markJsonExported(){try{localStorage.setItem('edl1expsig',edlSig())}catch(e){}}
+function hasUnexportedWork(){
+  try{
+    const started=allTabEntries().some(([id])=>tabFilled(id));
+    if(!started)return false;
+    return localStorage.getItem('edl1expsig')!==edlSig();
+  }catch(e){return false}
+}
+function remindJson(onSkip,skipLabel){
+  if(!hasUnexportedWork()){if(onSkip)onSkip();return}
+  showModal(`<h3 style="margin:0 0 10px">Sauvegarde JSON conseillée</h3>
+    <p class="lg" style="margin:0 0 14px">Cet EDL n’a pas été exporté en JSON depuis ses dernières modifications. Les données ne sont que dans la mémoire de ce téléphone : un export JSON (vers le cloud ou un fichier) est ta seule copie de secours.</p>
+    <div class="act" style="margin:0">
+      <button class="btn p sm" data-act="modalExpJson">Exporter le JSON</button>
+      <button class="btn sm" data-act="modalok">${esc(skipLabel||'Plus tard')}</button>
+    </div>`);
+  window._modalOk=onSkip||null;
+}
 $('#neu').onclick=()=>{
   if($('#neu').dataset.ok!=='1'){$('#neu').dataset.ok='1';$('#neu').textContent='Confirmer (efface tout)';
     setTimeout(()=>{$('#neu').dataset.ok='';$('#neu').textContent='Nouveau'},4000);return}
-  S=fresh();S.ph={};$('#recap').classList.remove('show');$('#rcls').style.display='none';
-  render();save();savePh();$('#neu').dataset.ok='';$('#neu').textContent='Nouveau';
+  $('#neu').dataset.ok='';$('#neu').textContent='Nouveau';
+  remindJson(()=>{S=fresh();S.ph={};$('#recap').classList.remove('show');$('#rcls').style.display='none';render();save();savePh()},'Effacer quand même');
 };
 $('#ape').onclick=()=>{$('#recap').innerHTML=recap();$('#recap').classList.add('show');$('#rcls').style.display='block';scrollTo(0,0)};
 const doShare=async()=>{
   const name=docName('html');
   const file=new File([buildDoc()],name,{type:'text/html'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:'État des lieux — EDL 06 IMMO',text:'Constat d’état des lieux'});return}
+    try{await navigator.share({files:[file],title:'État des lieux — EDL 06 IMMO',text:'Constat d’état des lieux'});setTimeout(()=>remindJson(),600);return}
     catch(e){if(e&&e.name==='AbortError')return;msg('Partage annulé')}
   }else{
     msg('Partage natif non disponible — utilise Exporter HTML ou PDF');
@@ -2417,14 +2444,14 @@ const doExportJson=async()=>{
   const payload={v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
   const data=JSON.stringify(payload);
   const nPh=Object.values(payload.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
-  try{const d=window.claude&&await claude.use('downloads');if(d){await d.save({filename:name,data});msg('JSON exporté'+(nPh?' ('+nPh+' photo(s))':''));return}}catch(e){}
+  try{const d=window.claude&&await claude.use('downloads');if(d){await d.save({filename:name,data});markJsonExported();msg('JSON exporté'+(nPh?' ('+nPh+' photo(s))':''));return}}catch(e){}
   try{
     const blob=new Blob([data],{type:'application/json'});
     const a=document.createElement('a');
     const url=URL.createObjectURL(blob);
     a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
-    msg('JSON exporté'+(nPh?' ('+nPh+' photo(s))':'') );
+    markJsonExported();msg('JSON exporté'+(nPh?' ('+nPh+' photo(s))':'') );
   }catch(e){console.error(e);msg('Export JSON impossible (fichier trop volumineux ?)')}
 };
 $('#expj').onclick=()=>confirmIfIncomplete('exporter en JSON',doExportJson);
