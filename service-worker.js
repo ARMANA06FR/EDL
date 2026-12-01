@@ -1,13 +1,17 @@
-/* EDL 06 IMMO — service worker (cache offline basique) */
-const CACHE = 'edl-v1';
+/* EDL 06 IMMO — service worker (cache hors-ligne) */
+const CACHE = 'edl-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './apple-touch-icon.png'
+  './icon-192-maskable.png',
+  './icon-512-maskable.png',
+  './apple-touch-icon.png',
+  './logo-edl06.png'
 ];
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -26,10 +30,15 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const sameOrigin = url.origin === self.location.origin;
+  const isFont = FONT_HOSTS.includes(url.hostname);
+  if (!sameOrigin && !isFont) return;
   event.respondWith(
     caches.match(req).then(cached => {
       const fetched = fetch(req).then(res => {
-        if (res && res.ok && (req.url.startsWith(self.location.origin))) {
+        // les polices Google reviennent en réponse « opaque » (ok = false) : on les garde quand même
+        if (res && (res.ok || (isFont && res.type === 'opaque'))) {
           const clone = res.clone();
           caches.open(CACHE).then(c => c.put(req, clone));
         }
