@@ -1098,6 +1098,8 @@ document.addEventListener('click',e=>{
   if(d.act==='impEntreeKeep'){applyImport(pendingImport,'entree',true);pendingImport=null;hideModal()}
   if(d.act==='impEntreeClear'){applyImport(pendingImport,'entree',false);pendingImport=null;hideModal()}
   if(d.act==='modalcancel'){window._modalOk=null;hideModal();return}
+  if(d.act==='pdfFull'){hideModal();const fn=window._pdfExportFn||doExportPdf;window._pdfExportFn=null;fn('full');return}
+  if(d.act==='pdfLight'){hideModal();const fn=window._pdfExportFn||doExportPdf;window._pdfExportFn=null;fn('light');return}
   if(d.act==='modalExpJson'){window._modalOk=null;hideModal();if(typeof doExportJson==='function')doExportJson();return}
   if(d.act==='modalok'){const fn=window._modalOk;window._modalOk=null;hideModal();if(fn)fn();return}
   if(d.act==='showrep'){S.v['_show_'+d.k]=true;render();save();return}

@@ -52,14 +52,88 @@ function recap(){
   const bandEnd=h.indexOf('</div></div></div>')+18;
   return h.slice(0,bandEnd)+(sum?`<div class="sum">${sum}</div>`:'')+h.slice(bandEnd);
 }
-function buildDoc(){
-  const h=recap();
-  return '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>État des lieux — EDL 06 IMMO</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}body{font:14px/1.4 system-ui,sans-serif;margin:20px;color:#17252d;max-width:900px}table{border-collapse:separate;border-spacing:0 6px;width:100%;margin:6px 0 16px;font-size:13px}td,th{border:1px solid #e2e6e8;padding:7px 9px;text-align:left;vertical-align:top}tr td:first-child,tr th:first-child{border-radius:8px 0 0 8px}tr td:last-child,tr th:last-child{border-radius:0 8px 8px 0}th{background:#eef3f5;font-weight:600}h2{margin:20px 0 4px;font-size:17px}img{max-width:280px;max-height:280px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px}.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:16px 18px;margin-bottom:14px;position:relative;min-height:96px}.hdband .hdrow{position:relative;display:block}.hdband .hdlogo{position:absolute;left:0;top:50%;transform:translateY(-50%);width:88px;height:88px;object-fit:contain;background:#fff;border-radius:12px;padding:5px;z-index:1}.hdband .hdtext{text-align:center;padding:4px 96px}.hdband .brand{font-weight:800;font-size:26px;letter-spacing:.06em;display:block}.hdband .sub{font-size:13px;opacity:.9;display:block}.hdband .subname{font-size:15px;font-weight:600;display:block;margin-top:8px}.hdband .subsiren{font-size:13px;opacity:.9;display:block;margin-top:2px}.sum{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}.sc{font-size:12px;padding:5px 10px;border-radius:20px;color:#333;font-weight:500}@media print{body{margin:8mm}}</style><body>'+h;
+function buildDoc(opts){
+  opts=opts||{};
+  const mode=opts.mode==='light'?'light':'full';
+  const light=mode==='light';
+  let h=recap();
+  // Mode léger : limiter le nombre de photos affichées par bloc pour un PDF plus léger
+  if(light){
+    h=h.replace(/(<h2[^>]*>[\s\S]*?<\/h2><table[\s\S]*?<\/table>)((?:<img[^>]*>)+)/g,(m,head,imgs)=>{
+      const list=[...imgs.matchAll(/<img[^>]*>/g)].map(x=>x[0]);
+      const keep=list.slice(0,4).join('');
+      const more=list.length>4?('<p style="font-size:12px;color:#5d6d76;margin:4px 0 10px">+'+(list.length-4)+' photo(s) non incluse(s) en version légère — voir l’export Complet ou le JSON.</p>'):'';
+      return head+keep+more;
+    });
+    // Photos hors pattern pièce (compteurs, équipements…) : réduire aussi les suites d’images
+    h=h.replace(/(<\/table>)((?:<img[^>]*>){5,})/g,(m,tbl,imgs)=>{
+      const list=[...imgs.matchAll(/<img[^>]*>/g)].map(x=>x[0]);
+      const keep=list.slice(0,4).join('');
+      const more=list.length>4?('<p style="font-size:12px;color:#5d6d76;margin:4px 0 10px">+'+(list.length-4)+' photo(s) omise(s) (version légère).</p>'):'';
+      return tbl+keep+more;
+    });
+  }
+  const title=docTitle();
+  const imgMax=light?140:240;
+  const imgMaxH=light?140:240;
+  const css=`
+*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}
+html,body{margin:0;padding:0;background:#fff;color:#17252d}
+body{font:13.5px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0 auto;padding:16px 18px 28px;max-width:900px}
+h2{margin:18px 0 6px;font-size:16px;color:#0e6d8c;page-break-after:avoid;break-after:avoid-page}
+h3{margin:12px 0 4px;font-size:14px;page-break-after:avoid}
+table{border-collapse:separate;border-spacing:0 5px;width:100%;margin:4px 0 12px;font-size:12.5px;page-break-inside:auto}
+thead{display:table-header-group}
+tr{page-break-inside:avoid;break-inside:avoid-page}
+td,th{border:1px solid #e2e6e8;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#eef3f5;font-weight:600}
+img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px;page-break-inside:avoid}
+.photos{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px;page-break-inside:avoid}
+.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;position:relative;min-height:88px;page-break-inside:avoid}
+.hdband .hdrow{position:relative;display:block}
+.hdband .hdlogo{position:absolute;left:0;top:50%;transform:translateY(-50%);width:80px;height:80px;object-fit:contain;background:#fff;border-radius:12px;padding:4px;z-index:1}
+.hdband .hdtext{text-align:center;padding:4px 88px}
+.hdband .brand{font-weight:800;font-size:24px;letter-spacing:.06em;display:block}
+.hdband .sub{font-size:12.5px;opacity:.9;display:block}
+.hdband .subname{font-size:14px;font-weight:600;display:block;margin-top:6px}
+.hdband .subsiren{font-size:12.5px;opacity:.9;display:block;margin-top:2px}
+.sum{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;page-break-inside:avoid}
+.sc{font-size:11.5px;padding:4px 9px;border-radius:20px;color:#333;font-weight:500}
+.docmeta{font-size:11.5px;color:#5d6d76;margin:0 0 10px}
+.badge-mode{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eef3f5;color:#334;margin-left:6px;vertical-align:middle}
+.footer-note{margin-top:22px;padding-top:10px;border-top:1px solid #e2e6e8;font-size:11px;color:#5d6d76;page-break-inside:avoid}
+@page{size:A4;margin:12mm 10mm 14mm 10mm}
+@media print{
+  body{margin:0;padding:0;max-width:none}
+  .hdband{border-radius:8px}
+  a{color:inherit;text-decoration:none}
+}
+`.replace(/\n/g,'');
+
+  const metaBits=[
+    S.v.rdv&&('N° RDV '+S.v.rdv),
+    S.v.date&&('Date '+fmtDate(S.v.date)),
+    S.v.ville||S.v.adr||'',
+    light?'Version légère':'Version complète'
+  ].filter(Boolean);
+  const meta=`<p class="docmeta">${esc(metaBits.join(' · '))}${light?'<span class="badge-mode">photos limitées</span>':''}</p>`;
+  const footer=`<div class="footer-note">Document généré par EDL 06 IMMO — ${esc(title)} — ${light?'export léger':'export complet'} — ${esc(new Date().toLocaleString('fr-FR'))}. Les couleurs d’état sont intentionnelles à l’impression.</div>`;
+
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+'</style></head><body>'+meta+h+footer+'</body></html>';
 }
 function safeFilePart(s){return String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim()}
-function docName(ext='html'){
-  const rdv=safeFilePart(S.v.rdv);
-  const base=rdv?(rdv+'-EDL'):('EDL_'+(S.v.date||new Date().toISOString().slice(0,10)));
+function docTitle(){
+  const parts=[];
+  if(S.v.rdv)parts.push(safeFilePart(S.v.rdv));
+  parts.push('EDL');
+  const place=safeFilePart(S.v.ville||(S.v.adr||'').split(',')[0]||'');
+  if(place)parts.push(place);
+  if(S.v.date)parts.push(safeFilePart(String(S.v.date).slice(0,10)));
+  return parts.filter(Boolean).join(' - ')||('EDL '+new Date().toISOString().slice(0,10));
+}
+function docName(ext='html',mode){
+  let base=docTitle().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-');
+  if(mode==='light')base+='-leger';
   return base+'.'+ext;
 }
 function defaultLibName(){
@@ -68,34 +142,37 @@ function defaultLibName(){
   if(rdv)return rdv+'-EDL'+(rest?' _ '+rest:'');
   return rest||'';
 }
-const doExportHtml=async()=>{
-  await prepHash();const doc=buildDoc(),name=docName('html');DOC_HASH=null;
+const doExportHtml=async(mode)=>{
+  await prepHash();const doc=buildDoc({mode:mode||'full'}),name=docName('html',mode||'full');DOC_HASH=null;
   try{const d=window.claude&&await claude.use('downloads');
     if(d){await d.save({filename:name,data:doc});return}}catch(e){if(e&&e.code==='declined')return}
   const blob=new Blob([doc],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 };
-/** Export PDF via impression navigateur (fiable) — html2pdf/html2canvas donnait des pages blanches. */
-async function openPrintPdf(){
-  // Nouvel onglet ouvert tout de suite (geste utilisateur) ; le contenu est écrit après le calcul de l’empreinte
+/** Export PDF via impression navigateur (fiable hors-ligne) — mise en page P2. */
+async function openPrintPdf(mode){
+  mode=mode==='light'?'light':'full';
   const w=window.open('','_blank');
   await prepHash();
-  const html=buildDoc();DOC_HASH=null;
+  const html=buildDoc({mode});DOC_HASH=null;
+  const afterPrintHint=()=>msg(mode==='light'
+    ?'PDF léger : dans la boîte d’impression, choisis « Enregistrer au format PDF ». Nom suggéré : '+docName('pdf','light')
+    :'PDF complet : destination « Enregistrer au format PDF ». Nom suggéré : '+docName('pdf','full'));
   if(w){
     w.document.open();
     w.document.write(html);
     w.document.close();
+    try{w.document.title=docTitle()+(mode==='light'?' - leger':'')}catch(e){}
     const tryPrint=()=>{try{w.focus();w.print()}catch(e){}};
-    // Attendre images
     const imgs=[...w.document.images];
     if(!imgs.length){setTimeout(tryPrint,200)}
     else{
       let left=imgs.length;
       const done=()=>{left--;if(left<=0)setTimeout(tryPrint,150)};
       imgs.forEach(img=>{if(img.complete)done();else{img.onload=done;img.onerror=done}});
-      setTimeout(tryPrint,4000);
+      setTimeout(tryPrint,5000);
     }
-    msg('Dans la boîte d’impression : destination « Enregistrer au format PDF »');
+    afterPrintHint();
     return;
   }
   // Secours iframe si pop-up bloquée
@@ -108,16 +185,26 @@ async function openPrintPdf(){
   const doc=frame.contentDocument||frame.contentWindow.document;
   doc.open();doc.write(html);doc.close();
   const run=()=>{try{frame.contentWindow.focus();frame.contentWindow.print()}catch(e){msg('Impression bloquée')}};
-  setTimeout(run,400);
-  msg('Choisis « Enregistrer au format PDF », puis ferme l’aperçu');
-  // Retirer l’iframe après impression
+  setTimeout(run,500);
+  afterPrintHint();
   let cleaned=false;
   const cleanup=()=>{if(cleaned)return;cleaned=true;try{frame.remove()}catch(e){}setTimeout(()=>remindJson(),400)};
-  frame.contentWindow.onafterprint=cleanup;
+  try{frame.contentWindow.onafterprint=cleanup}catch(e){}
   setTimeout(cleanup,120000);
 }
-const doExportPdf=async()=>{await openPrintPdf()};
-$('#exp').onclick=()=>confirmIfIncomplete('exporter en PDF',doExportPdf);
+function choosePdfModeThen(exportFn){
+  showModal(`<h3 class="strong" style="margin:0 0 8px">Export PDF</h3>
+    <p class="lg" style="margin:0 0 12px">Choisis la version du document. Le navigateur ouvrira ensuite la boîte d’impression : sélectionne <b>Enregistrer au format PDF</b>.</p>
+    <div class="act" style="flex-direction:column;align-items:stretch;gap:8px">
+      <button class="btn p sm" data-act="pdfFull">Complet<br><span style="font-weight:400;font-size:12px">Toutes les photos, qualité document / archive</span></button>
+      <button class="btn sm" data-act="pdfLight">Léger<br><span style="font-weight:400;font-size:12px">Photos limitées (max. 4 par pièce), idéal e-mail</span></button>
+      <button class="btn d sm" data-act="modalcancel">Annuler</button>
+    </div>`);
+  window._pdfExportFn=exportFn;
+}
+const doExportPdf=async(mode)=>{await openPrintPdf(mode)};
+
+$('#exp').onclick=()=>confirmIfIncomplete('exporter en PDF',()=>choosePdfModeThen(doExportPdf));
 $('#exphtml').onclick=()=>confirmIfIncomplete('exporter en HTML',doExportHtml);
 /* ---- Horodatage et empreinte numérique (SHA-256) ---- */
 let DOC_HASH=null;
