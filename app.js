@@ -675,7 +675,7 @@ function idBlock(){
   return `<div class="it"><div class="g">
       ${row('Client',S.v.client)}${row('E-mail client',S.v.cliente)}${row('Téléphone client',S.v.clientte)}
       ${row('N° RDV entrée',bv.rdv)}${row('N° RDV sortie',S.v.rdv)}
-      ${row('Adresse du logement',S.v.adr)}${row('Type de logement',S.v.typ)}${row('Vide ou meublé',S.v.meub)}
+      ${row('Adresse du logement',S.v.adr)}${row('Type de logement',S.v.typ)}${row('Inventaire',S.v.inv||'—')}${bv.inv&&bv.inv!==S.v.inv?row('Inventaire (entrée)',bv.inv):''}
       ${row('Locataire',S.v.sor)}${row('Nouvelle adresse',S.v.nadr)}
     </div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px">
