@@ -85,7 +85,7 @@ h3{margin:12px 0 4px;font-size:14px;page-break-after:avoid}
 table{border-collapse:separate;border-spacing:0 5px;width:100%;margin:4px 0 12px;font-size:12.5px;page-break-inside:auto}
 thead{display:table-header-group}
 tr{page-break-inside:avoid;break-inside:avoid-page}
-td,th{border:1px solid #e2e6e8;padding:6px 8px;text-align:left;vertical-align:top}
+td,th{border:1px solid #e2e6e8;padding:6px 8px;text-align:left;vertical-align:top}tr td:first-child,tr th:first-child{border-radius:8px 0 0 8px}tr td:last-child,tr th:last-child{border-radius:0 8px 8px 0}
 th{background:#eef3f5;font-weight:600}
 img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px;page-break-inside:avoid}
 .photos{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px;page-break-inside:avoid}
