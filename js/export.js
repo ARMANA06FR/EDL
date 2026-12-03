@@ -10,7 +10,7 @@ function recap(){
   let extraLoc='';
   (S.locE||[]).forEach((o,i)=>{const p='locE'+o.id+'.';const parts=[S.v[p+'n'],S.v[p+'em'],S.v[p+'te'],S.v[p+'rep']&&('Rep. : '+S.v[p+'rep'])].filter(Boolean);if(parts.length)extraLoc+=row('Locataire entrant '+(i+2),parts.join(' · '));});
   (S.locS||[]).forEach((o,i)=>{const p='locS'+o.id+'.';const parts=[S.v[p+'n'],S.v[p+'em'],S.v[p+'te'],S.v[p+'nadr'],S.v[p+'ncp'],S.v[p+'nville'],S.v[p+'rep']&&('Rep. : '+S.v[p+'rep'])].filter(Boolean);if(parts.length)extraLoc+=row('Locataire sortant '+(i+2),parts.join(' · '));});
-  let h=`<div class="hdband"><div class="hdrow"><img class="hdlogo" src="${LOGO_SRC}" alt="EDL 06 IMMO"><div class="hdtext"><span class="brand">EDL 06 IMMO</span><span class="sub">Constat d’état des lieux</span><span class="subname">Frédéric ARMANA</span><span class="subsiren">N° SIREN 518 242 540</span></div></div></div><table>${row('Type d’état des lieux',typ)}</table>${tbl(GEN)}${(repRows||extraLoc)?`<table>${repRows}${extraLoc}</table>`:''}<h2>Compteurs</h2><table>${S.cp.map(c=>{const k='cp'+c.id,l=MT[c.t];const parts=[S.v[k+'svc'],S.v[k+'a']&&(l[0]+' : '+S.v[k+'a']),l[1]&&S.v[k+'b']&&(l[1]+' : '+S.v[k+'b']),S.v[k+'obs']&&('Obs. : '+S.v[k+'obs'])].filter(Boolean);return row(c.t+(S.v[k+'n']?' n° '+S.v[k+'n']:'')+(S.v[k+'e']?' ('+S.v[k+'e']+')':''),parts.join(' — '))}).join('')}</table>${(S.ph.cpt||[]).map(d=>`<img src="${d}">`).join('')}${tbl(CPT)}${(S.ph.equi||[]).map(d=>`<img src="${d}">`).join('')}`;
+  let h=`<div class="hdband"><div class="hdrow"><img class="hdlogo" src="${LOGO_SRC}" alt="EDL 06 IMMO"><div class="hdtext"><span class="brand">EDL 06 IMMO</span><span class="sub">Constat d’état des lieux</span><span class="subname">Frédéric ARMANA</span><span class="subsiren">N° SIREN 518 242 540</span></div></div></div><table>${row('Type d’état des lieux',typ)}</table>${tbl(GEN)}${(repRows||extraLoc)?`<table>${repRows}${extraLoc}</table>`:''}<h2>Compteurs</h2><table>${S.cp.map(c=>{const k='cp'+c.id,l=MT[c.t];const parts=[S.v[k+'svc'],S.v[k+'a']&&(l[0]+' : '+S.v[k+'a']),l[1]&&S.v[k+'b']&&(l[1]+' : '+S.v[k+'b']),S.v[k+'obs']&&('Obs. : '+S.v[k+'obs'])].filter(Boolean);return row(c.t+(S.v[k+'n']?' n° '+S.v[k+'n']:'')+(S.v[k+'e']?' ('+S.v[k+'e']+')':''),parts.join(' — '))}).join('')}</table>${phFigsHtml('cpt')}${tbl(CPT)}${phFigsHtml('equi')}`;
   const line=(p,key,def)=>{const [n,o,cn,chk,dp,cond]=def,k=p+'.'+key,s=S.v[k+'s'],b=S.v[k+'b'];
     const ty=[S.v[k+'o'],S.v[k+'o2'],...(cn||[]).map((c,j)=>S.v[k+'c'+j]?c+' '+S.v[k+'c'+j]:''),...(chk||[]).map((c,j)=>S.v[k+'x'+j]?c:''),cond&&S.v[k+'cc']?cond.label+' '+S.v[k+'cc']:''].filter(Boolean).join(', ');
     if(!(s||b||ty||S.v[k+'t']||S.v[k+'1']||S.v[k+'2']))return '';
@@ -22,10 +22,10 @@ function recap(){
   const wcr=id=>{const k='wcg'+id+'.';WCF.forEach((c,j)=>tick(S.v[k+j]));return row('WC',[...WCF.map((c,j)=>S.v[k+j]&&c+' '+S.v[k+j]),S.v[k+'b']].filter(Boolean).join(' · '))};
   const lavR=id=>{const k='wcs'+id+'.',s=S.v[k+'s'];tick(s);return rowS('Lave-main',[S.v[k+'r'],s,...SC_LAV.map((c,j)=>S.v[k+j]&&c+' '+S.v[k+j]),S.v[k+'b']].filter(Boolean).join(' · '),s)};
   S.rooms.filter(r=>S.v[r.id+'.done']).forEach(r=>{const ex=S.x[r.id]||[];
-    h+=`<h2>${esc(r.n)}</h2><table>${th}${r.t==='wc'?wcr(r.id)+lavR(r.id):''}${TPL[r.t].i.map((x,i)=>line(r.id,'t'+i,x)+ex.filter(e=>e.base===x[0]).map(e=>line(r.id,e.id,[e.n,e.o,e.c,e.k])).join('')).join('')}${ex.filter(e=>!e.base).map(e=>line(r.id,e.id,[e.n,e.o,e.c,e.k])).join('')}</table>${r.t==='sdb'?`<table>${snr(r.id)}</table>`:''}${(S.ph[r.id]||[]).map(d=>`<img src="${d}">`).join('')}`});
-  if(S.iv.length&&S.v['inv.done'])h+=`<h2>Inventaire du mobilier</h2><p>Entrée : ${esc(S.v.ive||'')} — Sortie : ${esc(S.v.ivs||'')}</p><table><tr><th>Pièce</th><th>Description</th><th>Nbre</th><th>État</th><th>Aspect</th><th>Observations</th><th>1</th><th>2</th></tr>${S.iv.map(r=>{const k='iv'+r.id;tick(S.v[k+'s']);if(S.v[k+'1'])cnt.r1++;if(S.v[k+'2'])cnt.r2++;return `<tr style="background:${STCLR[S.v[k+'s']]||''}">${['p','d','n','s','a','b'].map(x=>`<td>${esc(S.v[k+x]||'')}</td>`).join('')}<td>${S.v[k+'1']?'×':''}</td><td>${S.v[k+'2']?'×':''}</td></tr>`}).join('')}</table>${S.iv.map(r=>(S.ph['iv'+r.id]||[]).map(d=>`<img src="${d}">`).join('')).join('')}${(S.ph.inv||[]).map(d=>`<img src="${d}">`).join('')}`;
-  if(S.v['ann.done'])h+=`<h2>Annexes</h2><table>${S.an.map(o=>{const k='an'+o.id+'.';return row(o.n+(S.v[k+'num']?' n° '+S.v[k+'num']:''),[S.v[k+'p']&&'porte '+S.v[k+'p'],S.v[k+'s']&&'serrure '+S.v[k+'s'],S.v[k+'m']&&'à vider '+S.v[k+'m'],S.v[k+'b']].filter(Boolean).join(' · '))}).join('')}</table>${(S.ph.ann||[]).map(d=>`<img src="${d}">`).join('')}`;
-  if(S.v['cles.done'])h+=`<h2>Clés</h2><table>${S.kl.map(o=>{const k='kl'+o.id+'.';return row(o.n||'Clé',[S.v[k+'q']&&('qté '+S.v[k+'q']),S.v[k+'s'],S.v[k+'b']].filter(Boolean).join(' · '))}).join('')}${row('Total',String(total()))}${row('Observations générales',S.v.clesgb)}</table>${(S.ph.cles||[]).map(d=>`<img src="${d}">`).join('')}`;
+    h+=`<h2>${esc(r.n)}</h2><table>${th}${r.t==='wc'?wcr(r.id)+lavR(r.id):''}${TPL[r.t].i.map((x,i)=>line(r.id,'t'+i,x)+ex.filter(e=>e.base===x[0]).map(e=>line(r.id,e.id,[e.n,e.o,e.c,e.k])).join('')).join('')}${ex.filter(e=>!e.base).map(e=>line(r.id,e.id,[e.n,e.o,e.c,e.k])).join('')}</table>${r.t==='sdb'?`<table>${snr(r.id)}</table>`:''}${phFigsHtml(r.id)}`});
+  if(S.iv.length&&S.v['inv.done'])h+=`<h2>Inventaire du mobilier</h2><p>Entrée : ${esc(S.v.ive||'')} — Sortie : ${esc(S.v.ivs||'')}</p><table><tr><th>Pièce</th><th>Description</th><th>Nbre</th><th>État</th><th>Aspect</th><th>Observations</th><th>1</th><th>2</th></tr>${S.iv.map(r=>{const k='iv'+r.id;tick(S.v[k+'s']);if(S.v[k+'1'])cnt.r1++;if(S.v[k+'2'])cnt.r2++;return `<tr style="background:${STCLR[S.v[k+'s']]||''}">${['p','d','n','s','a','b'].map(x=>`<td>${esc(S.v[k+x]||'')}</td>`).join('')}<td>${S.v[k+'1']?'×':''}</td><td>${S.v[k+'2']?'×':''}</td></tr>`}).join('')}</table>${S.iv.map(r=>phFigsHtml('iv'+r.id)).join('')}${phFigsHtml('inv')}`;
+  if(S.v['ann.done'])h+=`<h2>Annexes</h2><table>${S.an.map(o=>{const k='an'+o.id+'.';return row(o.n+(S.v[k+'num']?' n° '+S.v[k+'num']:''),[S.v[k+'p']&&'porte '+S.v[k+'p'],S.v[k+'s']&&'serrure '+S.v[k+'s'],S.v[k+'m']&&'à vider '+S.v[k+'m'],S.v[k+'b']].filter(Boolean).join(' · '))}).join('')}</table>${phFigsHtml('ann')}`;
+  if(S.v['cles.done'])h+=`<h2>Clés</h2><table>${S.kl.map(o=>{const k='kl'+o.id+'.';return row(o.n||'Clé',[S.v[k+'q']&&('qté '+S.v[k+'q']),S.v[k+'s'],S.v[k+'b']].filter(Boolean).join(' · '))}).join('')}${row('Total',String(total()))}${row('Observations générales',S.v.clesgb)}</table>${phFigsHtml('cles')}`;
   if(isSortant()&&S.v['net.done'])h+=`<h2>Nettoyage général</h2><table>${row('État',S.v.net)}${row('Observations',S.v.netgb)}</table>`;
   h+=`<h2>Signatures</h2><table>${row('Date d’entrée',fmtDate(S.v.dent))}${row('Commentaire du locataire',S.v.com)}</table>`;
   const sigList=[];
@@ -59,18 +59,12 @@ function buildDoc(opts){
   let h=recap();
   // Mode léger : limiter le nombre de photos affichées par bloc pour un PDF plus léger
   if(light){
-    h=h.replace(/(<h2[^>]*>[\s\S]*?<\/h2><table[\s\S]*?<\/table>)((?:<img[^>]*>)+)/g,(m,head,imgs)=>{
-      const list=[...imgs.matchAll(/<img[^>]*>/g)].map(x=>x[0]);
-      const keep=list.slice(0,4).join('');
-      const more=list.length>4?('<p style="font-size:12px;color:#5d6d76;margin:4px 0 10px">+'+(list.length-4)+' photo(s) non incluse(s) en version légère — voir l’export Complet ou le JSON.</p>'):'';
-      return head+keep+more;
-    });
-    // Photos hors pattern pièce (compteurs, équipements…) : réduire aussi les suites d’images
-    h=h.replace(/(<\/table>)((?:<img[^>]*>){5,})/g,(m,tbl,imgs)=>{
-      const list=[...imgs.matchAll(/<img[^>]*>/g)].map(x=>x[0]);
-      const keep=list.slice(0,4).join('');
-      const more=list.length>4?('<p style="font-size:12px;color:#5d6d76;margin:4px 0 10px">+'+(list.length-4)+' photo(s) omise(s) (version légère).</p>'):'';
-      return tbl+keep+more;
+    h=h.replace(/<div class="ph-figs">([\s\S]*?)<\/div>/g,(m,inner)=>{
+      const figs=[...inner.matchAll(/<figure class="ph-fig">[\s\S]*?<\/figure>/g)].map(x=>x[0]);
+      if(figs.length<=4)return m;
+      const keep=figs.slice(0,4).join('');
+      const more='<p style="font-size:12px;color:#5d6d76;margin:4px 0 10px">+'+(figs.length-4)+' photo(s) non incluse(s) en version légère — voir l’export Complet ou le JSON.</p>';
+      return '<div class="ph-figs">'+keep+'</div>'+more;
     });
   }
   const title=docTitle();
@@ -87,7 +81,7 @@ thead{display:table-header-group}
 tr{page-break-inside:avoid;break-inside:avoid-page}
 td,th{border:1px solid #e2e6e8;padding:6px 8px;text-align:left;vertical-align:top}tr td:first-child,tr th:first-child{border-radius:8px 0 0 8px}tr td:last-child,tr th:last-child{border-radius:0 8px 8px 0}
 th{background:#eef3f5;font-weight:600}
-img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px;page-break-inside:avoid}
+img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px;page-break-inside:avoid}.ph-figs{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 12px}.ph-fig{margin:0;page-break-inside:avoid;max-width:${imgMax}px}.ph-fig img{display:block;margin:0}.ph-fig figcaption{font-size:11.5px;color:#5d6d76;margin-top:3px;line-height:1.3;text-align:left}
 .photos{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px;page-break-inside:avoid}
 .hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;position:relative;min-height:88px;page-break-inside:avoid}
 .hdband .hdrow{position:relative;display:block}
