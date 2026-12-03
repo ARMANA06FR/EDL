@@ -1,9 +1,12 @@
 /* EDL 06 IMMO — service worker (cache hors-ligne) */
-const CACHE = 'edl-v2';
+const CACHE = 'edl-v5';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './style.css',
+  './app.js',
+  './logo.js',
   './icon-192.png',
   './icon-512.png',
   './icon-192-maskable.png',
