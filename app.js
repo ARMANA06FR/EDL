@@ -907,8 +907,8 @@ function renderCore(){
     <div class="act"><button class="btn sm" data-act="cmpToggle">${cmpShowAll?'Afficher seulement les écarts':'Afficher tout'}</button><button class="btn sm" data-act="cmpCheckAll">Cocher tout</button><label class="btn sm">Comparer avec un autre fichier<input type="file" accept="application/json" hidden id="cmpFile"></label><button class="btn d sm" data-act="cmpClear">Effacer la référence</button></div>
     ${rows||'<p class="lg">Aucun écart à afficher.</p>'}
     <h3 class="strong">Total imputable au locataire : ${total.toFixed(2).replace('.',',')} €</h3>
-    <div class="act"><button class="btn p sm" data-act="expDecompte">Exporter le décompte</button><button class="btn p sm" data-act="goChif">Ouvrir le chiffrage →</button></div>
-    <p class="lg">Coche « Imputable au locataire » sur chaque poste à reprendre dans le chiffrage. Les écarts TrCh (trous de chevilles) apparaissent automatiquement.</p>`;
+    <div class="act"><button class="btn p sm" data-act="goChif">Générer le chiffrage →</button><button class="btn sm" data-act="expDecompte">Exporter le décompte</button><button class="btn sm" data-act="chifCheckAllDeg">Cocher toutes les dégradations</button></div>
+    <p class="lg"><b>Parcours :</b> 1) coche « Imputable au locataire » sur les postes concernés · 2) génère le chiffrage · 3) valide les suggestions catalogue. Les écarts TrCh (trous de chevilles) sont repris automatiquement.</p>`;
   }
   else if(T==='inv')h=`<h2>Inventaire du mobilier</h2><div class="g">${fld(['ive','Entrée',['Établissement','Contrôle']])}${fld(['ivs','Sortie',['Établissement','Contrôle']])}</div><datalist id="dp">${S.rooms.map(r=>`<option value="${esc(r.n)}">`).join('')}</datalist><datalist id="dd">${DD.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>${S.iv.map(ivRow).join('')}<div class="act"><button class="btn p sm" data-act="addiv">Ajouter un objet</button></div>${photoBlock('inv','Photos mobilier')}<div class="act"><button class="btn ${S.v['inv.done']?'p':''} sm" data-act="donebtn" data-r="inv">${S.v['inv.done']?'✓ Section terminée':'Marquer comme terminée'}</button></div>`;
   else if(T==='sig'){
@@ -1033,7 +1033,23 @@ document.addEventListener('click',e=>{
   }
   if(d.act==='cmpClear'){if(a.dataset.ok!=='1'){a.dataset.ok='1';a.textContent='Confirmer l’effacement';return}S.baseline=null;S.tab='gen';render();save()}
   if(d.act==='expDecompte'){exportDecompte()}
-  if(d.act==='goChif'){S.tab='chif';chifAutoFill();return}
+  if(d.act==='goChif'){
+    S.tab='chif';
+    const deg=compareList().filter(x=>x.status==='deg');
+    const imp=deg.filter(x=>!!S.v[x.sk+'imp']);
+    if(imp.length){chifAutoFill()}
+    else if(deg.length){msg(deg.length+' dégradation(s) — coche « Imputable » ou utilise « Cocher toutes les dégradations »');render()}
+    else{msg('Aucune dégradation détectée dans le comparatif');render()}
+    return
+  }
+  if(d.act==='goCmp'){S.tab='cmp';render();return}
+  if(d.act==='chifCheckAllDeg'){
+    compareList().filter(x=>x.status==='deg').forEach(x=>{S.v[x.sk+'imp']=true});
+    save();
+    msg('Dégradations cochées imputables — génère le chiffrage');
+    render();
+    return
+  }
   if(d.act==='chifAuto'){chifAutoFill();return}
   if(d.act==='chifRecalc'){chifRecalc();render();save();return}
   if(d.act==='chifClear'){if(a.dataset.ok!=='1'){a.dataset.ok='1';a.textContent='Confirmer l’effacement';return}S.chif={rooms:[],nextRoomId:1,nextLineId:1};render();save();return}
