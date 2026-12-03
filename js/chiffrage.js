@@ -251,7 +251,7 @@ function chifAutoFill(){
   ensureChif();
   // Uniquement les postes cochés « Imputable au locataire » dans le comparatif
   const list=compareList().filter(x=>x.status==='deg'&&!!S.v[x.sk+'imp']);
-  if(!list.length){msg('Aucun poste imputable coché dans le comparatif');return}
+  if(!list.length){msg('Aucun poste imputable coché dans le comparatif','warn');return}
   const byRoom={};
   const pushRoom=(rn,fn)=>{
     if(!byRoom[rn])byRoom[rn]=[];
@@ -352,7 +352,7 @@ function chifAutoFill(){
   }
   const nLines=S.chif.rooms.reduce((n,r)=>n+r.lines.length,0);
   const nRooms=S.chif.rooms.filter(r=>r.lines.length).length;
-  msg('Chiffrage généré : '+nLines+' ligne(s) dans '+nRooms+' pièce(s) — vérifie les suggestions');
+  msg('Chiffrage généré : '+nLines+' ligne(s) dans '+nRooms+' pièce(s) — vérifie les suggestions','ok');
   render();
   return {nLines,nRooms,ttc:chifTotal()};
 }

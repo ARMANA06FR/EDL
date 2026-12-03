@@ -160,3 +160,27 @@ label.f:has(>input[type=checkbox]){min-height:var(--tap)}
 .ph .ph-card button.ph-save{right:28px;background:#0e6d8ccc;font-size:14px;line-height:24px}
 .ph .ph-cap{width:100%;margin-top:4px;font-size:12px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .ph-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+
+/* ===== P5 — messages, a11y, polish ===== */
+.skip-link{position:absolute;left:-9999px;top:0;z-index:100;background:var(--acc);color:#fff;padding:10px 16px;border-radius:0 0 8px 0;font-weight:600}
+.skip-link:focus{left:0}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(120%);z-index:80;max-width:min(420px,calc(100vw - 24px));padding:12px 16px;border-radius:12px;font-size:14px;font-weight:500;line-height:1.35;box-shadow:0 8px 28px rgba(0,0,0,.18);pointer-events:none;opacity:0;transition:transform .22s ease,opacity .22s ease;text-align:center}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast-info{background:#1a252b;color:#e6eef1}
+.toast-ok{background:#1e3d28;color:#d4f0dc;border:1px solid #2e5c3a}
+.toast-warn{background:#3d2e14;color:#f0d9a8;border:1px solid #6b4a1a}
+.toast-err{background:#4a1520;color:#ffd0d4;border:1px solid #c62f3b}
+:root:not([data-theme="dark"]) .toast-info{background:#17252d;color:#f4f6f6}
+:root:not([data-theme="dark"]) .toast-ok{background:#e8f5ec;color:#1b5e2a;border:1px solid #2b8352}
+:root:not([data-theme="dark"]) .toast-warn{background:#fde8c8;color:#6b4a12;border:1px solid #c4922a}
+:root:not([data-theme="dark"]) .toast-err{background:#fde8ea;color:#8b1e28;border:1px solid #c62f3b}
+/* Ancien emplacement #st dans le header : neutralisé */
+.top > .toast{position:fixed}
+@media (prefers-reduced-motion:reduce){
+  .toast{transition:none}
+  *{scroll-behavior:auto!important}
+}
+/* Contraste liens / focus renforcé */
+a:focus-visible,.skip-link:focus{outline:2px solid var(--acc);outline-offset:2px}
+/* États vides plus lisibles */
+.empty-hint{padding:14px;border:1px dashed var(--line);border-radius:10px;background:var(--card);color:var(--mut);font-size:14px;margin:8px 0}

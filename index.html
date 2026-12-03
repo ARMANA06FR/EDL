@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip-link" href="#app">Aller au contenu</a>
 <div id="netBanner" class="sys-banner net-banner" hidden role="status">Hors ligne — vos données restent enregistrées sur cet appareil</div>
 <div id="swBanner" class="sys-banner sw-banner" hidden role="status">
   <span>Nouvelle version disponible</span>
@@ -24,7 +25,7 @@
 <header>
   <div class="top">
     <h1><img id="hdrLogo" alt="" width="40" height="40">État des lieux</h1>
-    <span id="st" role="status" aria-live="polite" aria-atomic="true"></span>
+    <span id="st" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></span>
     <div class="top-actions">
       <button class="btn sm" id="themeBtn" title="Mode sombre">🌙</button>
       <button class="btn d sm" id="neu">Nouveau</button>

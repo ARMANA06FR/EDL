@@ -147,7 +147,7 @@ async function importFromCloudFile(handle){
   try{
     const file=await handle.getFile();
     const j=JSON.parse(await file.text());
-    if(!applySnapshot(j)){msg('Fichier invalide');return}
+    if(!applySnapshot(j)){msg('Fichier invalide','err');return}
     msg('EDL chargé depuis le dossier cloud');
     render();
   }catch(e){msg('Lecture impossible')}
@@ -582,7 +582,8 @@ const photoBlock=(id,title)=>{
   const warn=storageHealth();
   const warnHtml=warn.level==='hard'?`<p class="lg" style="color:var(--hst);font-weight:600">${esc(warn.msg)}</p>`:(warn.level==='warn'?`<p class="lg" style="color:var(--eu)">${esc(warn.msg)}</p>`:'');
   const exportBtn=localN?`<button type="button" class="btn sm" data-act="exportPh" data-r="${id}">Exporter les photos</button>`:'';
-  return `<h3>${title||'Photos'}</h3><div class="ph" id="phs">${phView(id)}</div><p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc(localLab)}</p>${warnHtml}<div class="act ph-actions"><label class="btn sm">Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label>${exportBtn}</div>`;
+  const empty=localN?'':`<p class="empty-hint">Aucune photo pour le moment. Utilise l’appareil photo ou la galerie — tu pourras ajouter une légende sous chaque cliché.</p>`;
+  return `<h3>${title||'Photos'}</h3><div class="ph" id="phs">${phView(id)}</div>${empty}<p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc(localLab)}</p>${warnHtml}<div class="act ph-actions"><label class="btn sm">Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label>${exportBtn}</div>`;
 };
 function dynList(arr,tag,extra,ph){
   return arr.map(o=>{const k=tag+o.id+'.';return `<div class="it"><div class="hd"><input style="font-weight:600;border:0;background:none;padding:2px" placeholder="${tag==='kl'?'Type de clé (ex. clé plate, badge…)':''}" data-nmid="${o.id}" data-nmtag="${tag}" value="${esc(o.n)}"><button class="mini" data-act="dup${tag}" data-r="${o.id}" title="Dupliquer juste en dessous">+</button>${o.orig?'':`<button class="btn d sm" data-act="del${tag}" data-r="${o.id}">Retirer</button>`}</div>${extra(k,o)}</div>`}).join('')
@@ -899,7 +900,7 @@ async function dataUrlToU8(dataUrl){
 }
 async function exportPhotosFor(id){
   const list=S.ph[id]||[];
-  if(!list.length){msg('Aucune photo à exporter');return}
+  if(!list.length){msg('Aucune photo à exporter','warn');return}
   const safe=(s)=>String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim();
   const names=[];
   const files=[];
@@ -912,7 +913,7 @@ async function exportPhotosFor(id){
       files.push(file);
     }catch(e){console.warn(e)}
   }
-  if(!files.length){msg('Export impossible');return}
+  if(!files.length){msg('Export impossible','err');return}
   // 1) Partage natif multi-fichiers (iOS / Android)
   try{
     if(navigator.canShare&&navigator.canShare({files})){
@@ -972,7 +973,7 @@ async function savePhotoToDevice(dataUrl,filename){
     a.href=dataUrl;a.download=filename;
     document.body.appendChild(a);a.click();a.remove();
     msg('Photo téléchargée — regarde dans Téléchargements / Galerie');
-  }catch(e2){msg('Enregistrement impossible sur cet appareil')}
+  }catch(e2){msg('Enregistrement impossible sur cet appareil','err')}
 }
 function render(){
   try{renderCore()}
@@ -1208,12 +1209,12 @@ document.addEventListener('click',e=>{
     const el=document.getElementById('phs-'+d.r)||$('#phs');if(el)el.innerHTML=phView(d.r);
     const stEl=document.getElementById('ph-stats-'+d.r);if(stEl)stEl.textContent=phStats().label;
     savePh();save();
-    msg('Photo supprimée ('+phStats().label+')');
+    msg('Photo supprimée ('+phStats().label+')','ok');
   }
   if(d.act==='exportPh'){exportPhotosFor(d.r);return}
   if(d.act==='saveph'){const list=S.ph[d.r]||[];const data=list[+d.i];if(data)savePhotoToDevice(data,'EDL_'+(S.v.rdv||'')+'_'+(d.r)+'_'+(+d.i+1)+'.jpg');return}
   if(d.act==='clr'){delete S.v[d.k];delete S.v[d.k+'ts'];save();sigInit()}
-  if(d.act==='lock'){if(!S.v[d.k]){msg('Signe d’abord avant de valider');return}S.v[d.k+'lock']=true;S.v[d.k+'ts']=new Date().toISOString();if(d.k==='sgX'){const now=new Date();S.v.heurefin=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')}save();render()}
+  if(d.act==='lock'){if(!S.v[d.k]){msg('Signe d’abord avant de valider','warn');return}S.v[d.k+'lock']=true;S.v[d.k+'ts']=new Date().toISOString();if(d.k==='sgX'){const now=new Date();S.v.heurefin=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')}save();render()}
   if(d.act==='unlock'){delete S.v[d.k+'lock'];delete S.v[d.k+'ts'];save();render()}
   if(d.act==='cmpToggle'){cmpShowAll=!cmpShowAll;render()}
   if(d.act==='cmpCheckAll'){
@@ -1467,7 +1468,7 @@ document.addEventListener('change',async e=>{
     const f=t.files&&t.files[0];if(!f)return;
     try{
       const j=JSON.parse(await f.text());
-      if(!applySnapshot(j)){msg('Fichier invalide');t.value='';return}
+      if(!applySnapshot(j)){msg('Fichier invalide','err');t.value='';return}
       const nPh=Object.values(S.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
       msg('EDL ouvert depuis '+f.name+(nPh?' — '+nPh+' photo(s)':''));
       render();

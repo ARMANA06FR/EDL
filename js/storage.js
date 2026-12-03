@@ -126,8 +126,22 @@ function loadLS(){
 }
 /* loadLS() appelé depuis app.js après init S */
 let tm;
-function msg(t){$('#st').textContent=t;clearTimeout(tm);tm=setTimeout(()=>$('#st').textContent='',3200)}
-function save(){try{localStorage.setItem('edl1',JSON.stringify({v:S.v,rooms:S.rooms,tab:S.tab,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif,phCap:S.phCap||{}}))}catch(e){msg('Sauvegarde impossible — exportez le JSON tout de suite')}}
+/** Messages utilisateur : type = info | ok | warn | err */
+function msg(text,type,ms){
+  const el=$('#st');
+  if(!el)return;
+  type=type||'info';
+  if(type==='error')type='err';
+  el.textContent=text||'';
+  el.hidden=!text;
+  el.className='toast toast-'+type+(text?' show':'');
+  el.setAttribute('role',type==='err'?'alert':'status');
+  clearTimeout(tm);
+  if(!text)return;
+  const dur=ms!=null?ms:(type==='err'?5200:type==='warn'?4200:3200);
+  tm=setTimeout(()=>{el.classList.remove('show');el.hidden=true;el.textContent='';},dur);
+}
+function save(){try{localStorage.setItem('edl1',JSON.stringify({v:S.v,rooms:S.rooms,tab:S.tab,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif,phCap:S.phCap||{}}))}catch(e){msg('Sauvegarde impossible — exportez le JSON tout de suite','err')}}
 function savePh(){
   // 1) IndexedDB (prioritaire, grande capacité)
   idbPutPh(S.ph||{}).then(ok=>{
