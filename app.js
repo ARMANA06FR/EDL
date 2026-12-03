@@ -4,6 +4,8 @@ function fresh(){return {v:{sgXn:'ARMANA Frédéric',sgXadr:'485, chemin Thomas 
  ph:{},tab:'gen',cp:[{id:'c1',t:'Eau',orig:1},{id:'c2',t:'Électricité',orig:1},{id:'c3',t:'Gaz',orig:1}],x:{},iv:[],san:{},locE:[],locS:[],
  an:ANN0.map((n,i)=>({id:'a'+i,n,orig:1})),kl:KEYS0.map((n,i)=>({id:'k'+i,n,orig:1})),baseline:null,chif:null}}
 let S=fresh();
+if(!S.phCap)S.phCap={};
+
 /* ===== P0 — stockage photos robuste ===== */
 
 /* Init persistance (définie dans js/storage.js) */
@@ -22,7 +24,7 @@ function saveLib(){
 }
 loadLib();
 function snapshotEDL(){
-  return {v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
+  return {v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph,phCap:S.phCap||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
 }
 function applySnapshot(j){
   if(!j||typeof j!=='object')return false;
@@ -42,6 +44,7 @@ function applySnapshot(j){
   S.locS=Array.isArray(j.locS)?j.locS:[];
   S.baseline=j.baseline||null;
   S.chif=j.chif||null;
+  S.phCap=isObj(j.phCap)?j.phCap:{};
   S.tab='gen';
   save();savePh();
   return true;
@@ -328,7 +331,54 @@ const chip=(k,v,l,t,col)=>{
   const on=MULTI_KEYS.has(k)?isMultiOn(k,v):(S.v[k]===v);
   return `<button class="c${on?' on':''}" data-k="${esc(k)}" data-v="${esc(v)}"${MULTI_KEYS.has(k)?' data-multi="1"':''}${col?` style="--c:var(${col});--t:#fff"`:''}${t?` title="${esc(t)}"`:''}>${esc(l)}</button>`;
 };
-if('serviceWorker' in navigator){navigator.serviceWorker.register('service-worker.js').catch(()=>{})}
+/* ===== P4 — PWA update + hors-ligne ===== */
+function updateNetBanner(){
+  const b=document.getElementById('netBanner');
+  if(!b)return;
+  const offline=typeof navigator.onLine==='boolean'?!navigator.onLine:false;
+  b.hidden=!offline;
+}
+window.addEventListener('online',updateNetBanner);
+window.addEventListener('offline',updateNetBanner);
+updateNetBanner();
+
+function showSwBanner(){
+  const b=document.getElementById('swBanner');
+  if(b)b.hidden=false;
+}
+function hideSwBanner(){
+  const b=document.getElementById('swBanner');
+  if(b)b.hidden=true;
+}
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('service-worker.js').then(reg=>{
+    if(reg.waiting)showSwBanner();
+    reg.addEventListener('updatefound',()=>{
+      const w=reg.installing;
+      if(!w)return;
+      w.addEventListener('statechange',()=>{
+        if(w.state==='installed'&&navigator.serviceWorker.controller)showSwBanner();
+      });
+    });
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{/* rechargement géré par le bouton */});
+  navigator.serviceWorker.addEventListener('message',ev=>{
+    if(ev.data&&ev.data.type==='SW_ACTIVATED'){/* optionnel */ }
+  });
+  document.addEventListener('click',e=>{
+    if(e.target&&e.target.id==='swReload'){
+      const go=()=>location.reload();
+      if(navigator.serviceWorker.controller){
+        navigator.serviceWorker.getRegistration().then(reg=>{
+          if(reg&&reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'});
+          setTimeout(go,200);
+        }).catch(go);
+      }else go();
+    }
+  });
+  // Vérifie périodiquement une nouvelle version (terrain / PWA longue session)
+  setInterval(()=>{navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})},60*60*1000);
+}
 // Stockage persistant : évite que le navigateur purge l'EDL en cours si le téléphone manque de place
 try{if(navigator.storage&&navigator.storage.persist){navigator.storage.persisted().then(p=>{if(!p)return navigator.storage.persist()}).catch(()=>{})}}catch(e){}
 
@@ -531,7 +581,8 @@ const photoBlock=(id,title)=>{
   const localLab=localN?(localN+' photo'+(localN>1?'s':'')+(st.n>localN?' · total EDL : '+st.label:'')):(st.n?'Total EDL : '+st.label:'');
   const warn=storageHealth();
   const warnHtml=warn.level==='hard'?`<p class="lg" style="color:var(--hst);font-weight:600">${esc(warn.msg)}</p>`:(warn.level==='warn'?`<p class="lg" style="color:var(--eu)">${esc(warn.msg)}</p>`:'');
-  return `<h3>${title||'Photos'}</h3><div class="ph" id="phs">${phView(id)}</div><p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc(localLab)}</p>${warnHtml}<div class="act"><label class="btn sm">Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label></div>`;
+  const exportBtn=localN?`<button type="button" class="btn sm" data-act="exportPh" data-r="${id}">Exporter les photos</button>`:'';
+  return `<h3>${title||'Photos'}</h3><div class="ph" id="phs">${phView(id)}</div><p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc(localLab)}</p>${warnHtml}<div class="act ph-actions"><label class="btn sm">Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label>${exportBtn}</div>`;
 };
 function dynList(arr,tag,extra,ph){
   return arr.map(o=>{const k=tag+o.id+'.';return `<div class="it"><div class="hd"><input style="font-weight:600;border:0;background:none;padding:2px" placeholder="${tag==='kl'?'Type de clé (ex. clé plate, badge…)':''}" data-nmid="${o.id}" data-nmtag="${tag}" value="${esc(o.n)}"><button class="mini" data-act="dup${tag}" data-r="${o.id}" title="Dupliquer juste en dessous">+</button>${o.orig?'':`<button class="btn d sm" data-act="del${tag}" data-r="${o.id}">Retirer</button>`}</div>${extra(k,o)}</div>`}).join('')
@@ -768,7 +819,19 @@ function tabs(){
   const app=$('#app');if(app)app.setAttribute('aria-labelledby','tab-'+S.tab);
 }
 const total=()=>S.kl.reduce((a,o)=>a+(parseInt(S.v['kl'+o.id+'.q'])||0),0);
-function phView(id){return (S.ph[id]||[]).map((d,i)=>`<div><img src="${d}" alt="Photo ${i+1}"><button data-act="rmph" data-r="${id}" data-i="${i}" aria-label="Supprimer la photo">×</button><button data-act="saveph" data-r="${id}" data-i="${i}" class="ph-save" aria-label="Enregistrer dans la galerie" title="Enregistrer dans la galerie">↓</button></div>`).join('')}
+function phCapGet(id,i){return (S.phCap&&S.phCap[id]&&S.phCap[id][i])||''}
+function phView(id){
+  return (S.ph[id]||[]).map((d,i)=>{
+    const cap=phCapGet(id,i);
+    return `<div class="ph-card">
+      <span class="ph-num">${i+1}</span>
+      <img src="${d}" alt="Photo ${i+1}${cap?' — '+esc(cap):''}">
+      <button type="button" class="ph-rm" data-act="rmph" data-r="${id}" data-i="${i}" aria-label="Supprimer la photo">×</button>
+      <button type="button" data-act="saveph" data-r="${id}" data-i="${i}" class="ph-save" aria-label="Enregistrer dans la galerie" title="Enregistrer dans la galerie">↓</button>
+      <input class="ph-cap" data-phcap="${id}" data-i="${i}" value="${esc(cap)}" placeholder="Légende (ex. fissure, trace…)" aria-label="Légende photo ${i+1}">
+    </div>`;
+  }).join('');
+}
 async function dataUrlToFile(dataUrl,name){
   const res=await fetch(dataUrl);const blob=await res.blob();
   return new File([blob],name,{type:blob.type||'image/jpeg'});
@@ -1015,10 +1078,32 @@ document.addEventListener('click',e=>{
   if(d.act==='dupkl'){const i=S.kl.findIndex(o=>o.id===d.r);S.kl.splice(i+1,0,{id:'k'+Date.now(),n:S.kl[i].n});render();save()}
   if(d.act==='rmph'){
     S.ph[d.r].splice(+d.i,1);
+    if(S.phCap&&S.phCap[d.r]){
+      const caps=S.phCap[d.r];
+      const next={};
+      Object.keys(caps).forEach(k=>{const n=+k;if(n<+d.i)next[n]=caps[k];else if(n>+d.i)next[n-1]=caps[k]});
+      S.phCap[d.r]=next;
+    }
     const el=document.getElementById('phs-'+d.r)||$('#phs');if(el)el.innerHTML=phView(d.r);
     const stEl=document.getElementById('ph-stats-'+d.r);if(stEl)stEl.textContent=phStats().label;
-    savePh();
+    savePh();save();
     msg('Photo supprimée ('+phStats().label+')');
+  }
+  if(d.act==='exportPh'){
+    const id=d.r,list=S.ph[id]||[];
+    if(!list.length){msg('Aucune photo à exporter');return}
+    (async()=>{
+      msg('Export de '+list.length+' photo(s)…');
+      for(let i=0;i<list.length;i++){
+        const cap=phCapGet(id,i);
+        const safe=(s)=>String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim();
+        const name='EDL_'+(S.v.rdv||'photo')+'_'+id+'_'+(i+1)+(cap?('_'+safe(cap).slice(0,30)):'')+'.jpg';
+        try{await savePhotoToDevice(list[i],name)}catch(e){}
+        await new Promise(r=>setTimeout(r,350));
+      }
+      msg(list.length+' photo(s) proposée(s) à l’enregistrement');
+    })();
+    return;
   }
   if(d.act==='saveph'){const list=S.ph[d.r]||[];const data=list[+d.i];if(data)savePhotoToDevice(data,'EDL_'+(S.v.rdv||'')+'_'+(d.r)+'_'+(+d.i+1)+'.jpg');return}
   if(d.act==='clr'){delete S.v[d.k];delete S.v[d.k+'ts'];save();sigInit()}

@@ -86,6 +86,7 @@ function loadLS(){
   if(!isObj(S.x))S.x={};
   if(!isObj(S.san))S.san={};
   if(!isObj(S.ph))S.ph={};
+  if(!isObj(S.phCap))S.phCap={};
   // Photos depuis IndexedDB (prioritaire si plus complètes)
   idbGetPh().then(val=>{
     if(!isObj(val)||!Object.keys(val).length)return;
@@ -101,7 +102,7 @@ function loadLS(){
 /* loadLS() appelé depuis app.js après init S */
 let tm;
 function msg(t){$('#st').textContent=t;clearTimeout(tm);tm=setTimeout(()=>$('#st').textContent='',3200)}
-function save(){try{localStorage.setItem('edl1',JSON.stringify({v:S.v,rooms:S.rooms,tab:S.tab,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif}))}catch(e){msg('Sauvegarde impossible — exportez le JSON tout de suite')}}
+function save(){try{localStorage.setItem('edl1',JSON.stringify({v:S.v,rooms:S.rooms,tab:S.tab,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif,phCap:S.phCap||{}}))}catch(e){msg('Sauvegarde impossible — exportez le JSON tout de suite')}}
 function savePh(){
   // 1) IndexedDB (prioritaire, grande capacité)
   idbPutPh(S.ph||{}).then(ok=>{

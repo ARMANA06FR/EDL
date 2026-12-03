@@ -1,5 +1,5 @@
 /* EDL 06 IMMO — service worker (cache hors-ligne) */
-const CACHE = 'edl-v10';
+const CACHE = 'edl-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -31,8 +31,16 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
       Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    ).then(() => self.clients.claim()).then(() =>
+      self.clients.matchAll({type: 'window'}).then(clients => {
+        clients.forEach(c => c.postMessage({type: 'SW_ACTIVATED', cache: CACHE}));
+      })
+    )
   );
+});
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', event => {
@@ -45,13 +53,15 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     caches.match(req).then(cached => {
       const fetched = fetch(req).then(res => {
-        // les polices Google reviennent en réponse « opaque » (ok = false) : on les garde quand même
         if (res && (res.ok || (isFont && res.type === 'opaque'))) {
           const clone = res.clone();
           caches.open(CACHE).then(c => c.put(req, clone));
         }
         return res;
       }).catch(() => cached);
+      // Réseau d'abord pour les pages HTML (détecter nouvelles versions plus vite)
+      const isNav = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
+      if (isNav) return fetched.then(r => r || cached).catch(() => cached);
       return cached || fetched;
     })
   );

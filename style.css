@@ -138,3 +138,20 @@ select{min-height:var(--tap2)}
 input[type=number]{min-height:var(--tap2)}
 input[type=checkbox]{width:24px;height:24px;min-height:0;padding:0;flex:none}
 label.f:has(>input[type=checkbox]){min-height:var(--tap)}
+
+/* ===== P4 — bannières système & galerie photos ===== */
+.sys-banner{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:8px 12px;font-size:13px;font-weight:500;z-index:50;position:sticky;top:0}
+.sys-banner[hidden]{display:none!important}
+.net-banner{background:#3d2e14;color:#f0d9a8;border-bottom:1px solid #6b4a1a}
+:root:not([data-theme="dark"]) .net-banner{background:#fde8c8;color:#6b4a12;border-bottom:1px solid #f0c98a}
+.sw-banner{background:#0e6d8c;color:#fff}
+.sw-banner .btn{border-color:#fff;color:#0e6d8c;background:#fff}
+.ph{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.ph .ph-card{position:relative;width:104px}
+.ph .ph-card img{width:104px;height:104px;object-fit:cover;border-radius:8px;display:block;border:1px solid var(--line)}
+.ph .ph-card .ph-num{position:absolute;left:4px;top:4px;background:#000a;color:#fff;font-size:11px;font-weight:600;border-radius:6px;padding:1px 6px;line-height:1.4}
+.ph .ph-card button{position:absolute;top:2px;border:0;background:#000a;color:#fff;border-radius:50%;width:24px;height:24px}
+.ph .ph-card button.ph-rm{right:2px}
+.ph .ph-card button.ph-save{right:28px;background:#0e6d8ccc;font-size:14px;line-height:24px}
+.ph .ph-cap{width:100%;margin-top:4px;font-size:12px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.ph-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
