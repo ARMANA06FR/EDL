@@ -819,7 +819,22 @@ function tabs(){
   const app=$('#app');if(app)app.setAttribute('aria-labelledby','tab-'+S.tab);
 }
 const total=()=>S.kl.reduce((a,o)=>a+(parseInt(S.v['kl'+o.id+'.q'])||0),0);
-function phCapGet(id,i){return (S.phCap&&S.phCap[id]&&S.phCap[id][i])||''}
+function phCapGet(id,i){
+  if(!S.phCap)return '';
+  const bag=S.phCap[id];
+  if(!bag||typeof bag!=='object')return '';
+  const v=bag[i];
+  if(v!=null&&v!=='')return String(v);
+  const v2=bag[String(i)];
+  return (v2!=null&&v2!=='')?String(v2):'';
+}
+function phCapSet(id,i,val){
+  if(!S.phCap)S.phCap={};
+  if(!S.phCap[id]||typeof S.phCap[id]!=='object')S.phCap[id]={};
+  const k=String(i);
+  if(val==null||String(val).trim()==='')delete S.phCap[id][k];
+  else S.phCap[id][k]=String(val);
+}
 function phView(id){
   return (S.ph[id]||[]).map((d,i)=>{
     const cap=phCapGet(id,i);
@@ -1372,6 +1387,12 @@ document.addEventListener('click',e=>{
 });
 function onIn(e){
   const t=e.target;
+  // Légendes photos (persistées dans S.phCap → localStorage)
+  if(t&&t.dataset&&t.dataset.phcap!=null){
+    phCapSet(t.dataset.phcap,t.dataset.i,t.value);
+    save();
+    return;
+  }
   if(t.classList.contains('ob'))grow(t);
   if(t.dataset.rn){const r=S.rooms.find(x=>x.id===t.dataset.rn);r.n=t.value;save();return}
   if(t.dataset.nmid){const arr=t.dataset.nmtag==='an'?S.an:S.kl,o=arr.find(x=>x.id===t.dataset.nmid);if(o)o.n=t.value;save();return}

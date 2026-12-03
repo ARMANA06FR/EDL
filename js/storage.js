@@ -45,7 +45,12 @@ async function idbGetPh(){
     return await new Promise((resolve,reject)=>{
       const tx=db.transaction('ph','readonly');
       const g=tx.objectStore('ph').get('current');
-      g.onsuccess=()=>resolve(g.result);
+      g.onsuccess=()=>{
+        const r=g.result;
+        // v1: photos object ; v2: {ph, phCap}
+        if(r&&r.ph&&typeof r.ph==='object')resolve(r);
+        else resolve(r); // plain photo map
+      };
       g.onerror=()=>reject(g.error);
     });
   }catch(e){console.warn('IDB get',e);return null}
@@ -57,7 +62,8 @@ async function idbPutPh(ph){
       const tx=db.transaction('ph','readwrite');
       tx.oncomplete=()=>resolve();
       tx.onerror=()=>reject(tx.error);
-      tx.objectStore('ph').put(ph||{},'current');
+      // Stocke photos + légendes ensemble
+      tx.objectStore('ph').put({ph:ph||{},phCap:S.phCap||{},_v:2},'current');
     });
     return true;
   }catch(e){console.warn('IDB put',e);return false}
@@ -90,12 +96,31 @@ function loadLS(){
   // Photos depuis IndexedDB (prioritaire si plus complètes)
   idbGetPh().then(val=>{
     if(!isObj(val)||!Object.keys(val).length)return;
-    const nNew=phCount(val),nOld=phCount(S.ph);
+    // Compat : ancien format = map photos ; nouveau = {ph, phCap}
+    let ph=val, caps=null;
+    if(val.ph&&typeof val.ph==='object'&&!Array.isArray(val.ph)&&val._v===2){
+      ph=val.ph;caps=val.phCap;
+    }else if(val.ph&&val.phCap&&typeof val.ph==='object'){
+      ph=val.ph;caps=val.phCap;
+    }
+    const nNew=phCount(ph),nOld=phCount(S.ph);
     if(nNew>=nOld){
-      S.ph=val;
+      S.ph=ph;
+      if(isObj(caps)&&Object.keys(caps).length){
+        // Fusionne légendes IDB (ne pas effacer celles déjà en localStorage)
+        S.phCap=S.phCap||{};
+        Object.keys(caps).forEach(id=>{
+          S.phCap[id]=Object.assign({},caps[id],S.phCap[id]||{});
+        });
+      }
       try{render()}catch(e){}
       const h=storageHealth();
       if(h.level!=='ok')setTimeout(()=>msg(h.msg),800);
+    }else if(isObj(caps)&&Object.keys(caps).length){
+      S.phCap=S.phCap||{};
+      Object.keys(caps).forEach(id=>{
+        if(!S.phCap[id])S.phCap[id]=caps[id];
+      });
     }
   });
 }
