@@ -155,10 +155,13 @@ label.f:has(>input[type=checkbox]){min-height:var(--tap)}
 .ph .ph-card{position:relative;width:104px}
 .ph .ph-card img{width:104px;height:104px;object-fit:cover;border-radius:8px;display:block;border:1px solid var(--line)}
 .ph .ph-card .ph-num{position:absolute;left:4px;top:4px;background:#000a;color:#fff;font-size:11px;font-weight:600;border-radius:6px;padding:1px 6px;line-height:1.4}
-.ph .ph-card button{position:absolute;top:2px;border:0;background:#000a;color:#fff;border-radius:50%;width:24px;height:24px}
-.ph .ph-card button.ph-rm{right:2px}
-.ph .ph-card button.ph-save{right:28px;background:#0e6d8ccc;font-size:14px;line-height:24px}
-.ph .ph-cap{width:100%;margin-top:4px;font-size:12px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.ph .ph-card button{position:absolute;right:2px;border:0;background:#000b;color:#fff;border-radius:50%;width:36px;height:36px;padding:0;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center}
+.ph .ph-card button::after{content:'';position:absolute;inset:-4px}
+.ph .ph-card button.ph-rm{top:2px}
+.ph .ph-card button.ph-save{top:66px;background:#0e6d8ccc}
+#undoBar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1f2d35;color:#fff;padding:8px 8px 8px 14px;border-radius:12px;box-shadow:0 4px 16px #0006;font-size:14px}
+#undoBar[hidden]{display:none}
+.ph .ph-cap{width:100%;margin-top:4px;font-size:12px;min-height:40px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .ph-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 
 /* ===== P5 — messages, a11y, polish ===== */

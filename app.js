@@ -18,16 +18,66 @@ function loadLib(){
   try{const raw=localStorage.getItem('edl1lib');if(raw){const j=JSON.parse(raw);if(Array.isArray(j))EDL_LIB=j;}}catch(e){}
   if(!Array.isArray(EDL_LIB))EDL_LIB=[];
 }
+/* La bibliothèque garde les métadonnées dans le localStorage (léger) et les photos dans IndexedDB
+   (le localStorage plafonne vers 5 Mo : ~15 photos). */
 function saveLib(){
   try{localStorage.setItem('edl1lib',JSON.stringify(EDL_LIB))}
-  catch(e){msg('Bibliothèque pleine — supprime d’anciens EDL ou exporte-les');throw e}
+  catch(e){msg('Bibliothèque pleine — supprime d’anciens EDL ou exporte-les','err');throw e}
+}
+const deepClone=x=>{try{return structuredClone(x)}catch(e){return JSON.parse(JSON.stringify(x))}};
+function libIdb(){
+  return new Promise((resolve,reject)=>{
+    try{
+      const r=indexedDB.open('edl06lib',1);
+      r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('ph'))r.result.createObjectStore('ph')};
+      r.onsuccess=()=>resolve(r.result);
+      r.onerror=()=>reject(r.error||new Error('IDB lib'));
+    }catch(e){reject(e)}
+  });
+}
+async function libPhOp(mode,fn){
+  const db=await libIdb();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('ph',mode);
+      const st=tx.objectStore('ph');
+      let out;
+      try{out=fn(st)}catch(e){reject(e);return}
+      tx.oncomplete=()=>resolve(out&&'result' in out?out.result:true);
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error('IDB abort'));
+    });
+  }finally{db.close()}
+}
+const libPhPut=(id,ph,phCap)=>libPhOp('readwrite',st=>{st.put({ph:ph||{},phCap:phCap||{}},id)});
+const libPhGet=id=>libPhOp('readonly',st=>st.get(id));
+const libPhDel=id=>libPhOp('readwrite',st=>{st.delete(id)});
+/* Anciennes entrées (photos dans le localStorage) → IndexedDB, une seule fois */
+async function libMigrate(){
+  let changed=false;
+  for(const e of EDL_LIB){
+    if(!e||!e.data||e.phIdb||!isObj(e.data.ph))continue;
+    const n=phCount(e.data.ph);
+    try{if(n)await libPhPut(e.id,e.data.ph,e.data.phCap)}catch(err){console.warn('migration lib',err);continue}
+    e.phN=n;e.phIdb=true;delete e.data.ph;delete e.data.phCap;changed=true;
+  }
+  if(changed){try{saveLib()}catch(e){}try{render()}catch(e){}}
 }
 loadLib();
+libMigrate();
 function snapshotEDL(){
   return {v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph,phCap:S.phCap||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
 }
+/* Copie profonde pour la bibliothèque : plus de lien vivant avec l'EDL en cours d'édition */
+function libSnapshot(){
+  const s=deepClone(snapshotEDL());
+  const ph=s.ph||{},phCap=s.phCap||{};
+  delete s.ph;delete s.phCap;
+  return {data:s,ph,phCap};
+}
 function applySnapshot(j){
   if(!j||typeof j!=='object')return false;
+  j=deepClone(j);
   S.v=isObj(j.v)?j.v:{};
   S.rooms=Array.isArray(j.rooms)&&j.rooms.length?j.rooms:fresh().rooms;
   S.cp=Array.isArray(j.cp)&&j.cp.length?j.cp:fresh().cp;
@@ -35,10 +85,7 @@ function applySnapshot(j){
   S.iv=Array.isArray(j.iv)?j.iv:[];
   S.an=Array.isArray(j.an)&&j.an.length?j.an:fresh().an;
   S.kl=Array.isArray(j.kl)&&j.kl.length?j.kl:fresh().kl;
-  try{
-    if(isObj(j.ph))S.ph=(typeof structuredClone==='function')?structuredClone(j.ph):JSON.parse(JSON.stringify(j.ph));
-    else S.ph={};
-  }catch(e){S.ph=isObj(j.ph)?j.ph:{}}
+  S.ph=isObj(j.ph)?j.ph:{};
   S.san=isObj(j.san)?j.san:{};
   S.locE=Array.isArray(j.locE)?j.locE:[];
   S.locS=Array.isArray(j.locS)?j.locS:[];
@@ -54,21 +101,27 @@ function edlLibLabel(entry){
   const bits=[entry.name,v.adr,v.client,v.date].filter(Boolean);
   return bits[0]||'EDL sans nom';
 }
-function saveToLib(name){
+async function saveToLib(name){
   name=(name||'').trim()||('EDL '+(S.v.date||new Date().toLocaleDateString('fr-FR')));
-  const id=uid();
-  const entry={id,name,savedAt:new Date().toISOString(),data:snapshotEDL()};
+  const id=uid(),snap=libSnapshot(),n=phCount(snap.ph);
+  try{if(n)await libPhPut(id,snap.ph,snap.phCap)}
+  catch(e){console.warn(e);msg('Enregistrement impossible : stockage de l’appareil plein','err');return null}
+  const entry={id,name,savedAt:new Date().toISOString(),data:snap.data,phN:n,phIdb:true};
   EDL_LIB.unshift(entry);
-  try{saveLib();msg('EDL enregistré dans Mes EDL');return entry}
-  catch(e){EDL_LIB.shift();return null}
+  try{saveLib();msg('EDL enregistré dans Mes EDL'+(n?' ('+n+' photo'+(n>1?'s':'')+')':''),'ok');return entry}
+  catch(e){EDL_LIB.shift();if(n)libPhDel(id).catch(()=>{});return null}
 }
-function updateLibEntry(id){
+async function updateLibEntry(id){
   const i=EDL_LIB.findIndex(x=>x.id===id);
   if(i<0)return false;
-  EDL_LIB[i].data=snapshotEDL();
+  const snap=libSnapshot(),n=phCount(snap.ph);
+  try{await libPhPut(id,snap.ph,snap.phCap)}
+  catch(e){console.warn(e);msg('Mise à jour impossible : stockage de l’appareil plein','err');return false}
+  const prev={data:EDL_LIB[i].data,phN:EDL_LIB[i].phN,phIdb:EDL_LIB[i].phIdb,savedAt:EDL_LIB[i].savedAt,name:EDL_LIB[i].name};
+  EDL_LIB[i].data=snap.data;EDL_LIB[i].phN=n;EDL_LIB[i].phIdb=true;
   EDL_LIB[i].savedAt=new Date().toISOString();
   if(S.v._libName)EDL_LIB[i].name=S.v._libName;
-  try{saveLib();return true}catch(e){return false}
+  try{saveLib();return true}catch(e){Object.assign(EDL_LIB[i],prev);return false}
 }
 // File System Access — dossier cloud (Drive/Dropbox/iCloud via app bureau)
 let cloudDirHandle=null;
@@ -158,7 +211,7 @@ function renderLib(){
   let h='<h2>Mes EDL</h2>';
   h+='<p class="lg">Enregistre plusieurs constats sur cet appareil, puis envoie-les vers le cloud (OneDrive, Google Drive, etc.) pour les rouvrir ailleurs.</p>';
   h+='<div class="it"><div class="hd"><b>Sauvegarde rapide</b></div>';
-  h+='<div class="g"><label class="f">Nom de la sauvegarde<input id="libName" value="'+esc(S.v._libName||defaultLibName()||'')+'" placeholder="Ex. 12341911261-EDL _ 12 rue X"></label></div>';
+  h+='<div class="g"><label class="f">Nom de la sauvegarde<input id="libName" value="'+esc(S.v._libName||(typeof defaultLibName==='function'?defaultLibName():'')||'')+'" placeholder="Ex. 12341911261-EDL _ 12 rue X"></label></div>';
   h+='<div class="act"><button class="btn p sm" data-act="libSave">Enregistrer l’EDL en cours</button>';
   h+='<button class="btn sm" data-act="libShareCloud">Partager / enregistrer vers le cloud</button></div>';
   h+='<p class="lg" style="margin-top:8px"><b>Sur smartphone :</b> utilise « Partager / enregistrer vers le cloud » puis choisis <b>OneDrive</b>, Drive, Files… C’est la méthode la plus fiable. Le « dossier cloud » dépend de ce qu’Android affiche (souvent Drive + stockage local uniquement).</p></div>';
@@ -173,7 +226,7 @@ function renderLib(){
       h+='<button class="btn sm" data-act="libUpdate" data-id="'+esc(e.id)+'">Mettre à jour</button>';
       h+='<button class="mini d" data-act="libDel" data-id="'+esc(e.id)+'" title="Supprimer">×</button>';
       h+='</span></div>';
-      h+='<div class="lg">'+esc(fmt(e.savedAt))+(sub?' · '+esc(sub):'')+'</div></div>';
+      h+='<div class="lg">'+esc(fmt(e.savedAt))+(sub?' · '+esc(sub):'')+(e.phN?' · '+e.phN+' photo'+(e.phN>1?'s':''):'')+'</div></div>';
     });
   }
   h+='</div>';
@@ -836,6 +889,34 @@ function phCapSet(id,i,val){
   if(val==null||String(val).trim()==='')delete S.phCap[id][k];
   else S.phCap[id][k]=String(val);
 }
+
+/* Suppression de photo : barre « Annuler » pendant 8 s */
+let _undoPh=null,_undoTm=0;
+function refreshPhBlock(r){
+  const el=document.getElementById('phs-'+r)||$('#phs');if(el)el.innerHTML=phView(r);
+  const stEl=document.getElementById('ph-stats-'+r);if(stEl)stEl.textContent=phStats().label;
+}
+function hideUndoPh(){clearTimeout(_undoTm);const b=document.getElementById('undoBar');if(b)b.hidden=true;_undoPh=null}
+function showUndoPh(label){
+  let b=document.getElementById('undoBar');
+  if(!b){
+    b=document.createElement('div');b.id='undoBar';b.setAttribute('role','status');
+    b.innerHTML='<span id="undoTxt"></span><button type="button" class="btn p sm" id="undoBtn">Annuler</button>';
+    document.body.appendChild(b);
+    b.querySelector('#undoBtn').addEventListener('click',undoPhDelete);
+  }
+  b.querySelector('#undoTxt').textContent=label;b.hidden=false;
+  clearTimeout(_undoTm);_undoTm=setTimeout(hideUndoPh,8000);
+}
+function undoPhDelete(){
+  const u=_undoPh;if(!u)return;
+  if(!Array.isArray(S.ph[u.r]))S.ph[u.r]=[];
+  S.ph[u.r].splice(Math.min(u.i,S.ph[u.r].length),0,u.d);
+  if(!S.phCap)S.phCap={};
+  if(u.caps)S.phCap[u.r]=u.caps;else delete S.phCap[u.r];
+  refreshPhBlock(u.r);savePh();save();hideUndoPh();
+  msg('Photo restaurée','ok');
+}
 function phView(id){
   return (S.ph[id]||[]).map((d,i)=>{
     const cap=phCapGet(id,i);
@@ -1199,17 +1280,19 @@ document.addEventListener('click',e=>{
   if(d.act==='delkl'){S.kl=S.kl.filter(o=>o.id!==d.r);render();save()}
   if(d.act==='dupkl'){const i=S.kl.findIndex(o=>o.id===d.r);S.kl.splice(i+1,0,{id:'k'+Date.now(),n:S.kl[i].n});render();save()}
   if(d.act==='rmph'){
-    S.ph[d.r].splice(+d.i,1);
-    if(S.phCap&&S.phCap[d.r]){
-      const caps=S.phCap[d.r];
+    const r=d.r,i=+d.i,list=S.ph[r]||[];
+    if(!list[i])return;
+    _undoPh={r,i,d:list[i],caps:S.phCap&&S.phCap[r]?deepClone(S.phCap[r]):null};
+    list.splice(i,1);
+    if(S.phCap&&S.phCap[r]){
+      const caps=S.phCap[r];
       const next={};
-      Object.keys(caps).forEach(k=>{const n=+k;if(n<+d.i)next[n]=caps[k];else if(n>+d.i)next[n-1]=caps[k]});
-      S.phCap[d.r]=next;
+      Object.keys(caps).forEach(k=>{const n=+k;if(n<i)next[n]=caps[k];else if(n>i)next[n-1]=caps[k]});
+      S.phCap[r]=next;
     }
-    const el=document.getElementById('phs-'+d.r)||$('#phs');if(el)el.innerHTML=phView(d.r);
-    const stEl=document.getElementById('ph-stats-'+d.r);if(stEl)stEl.textContent=phStats().label;
+    refreshPhBlock(r);
     savePh();save();
-    msg('Photo supprimée ('+phStats().label+')','ok');
+    showUndoPh('Photo supprimée ('+phStats().label+')');
   }
   if(d.act==='exportPh'){exportPhotosFor(d.r);return}
   if(d.act==='saveph'){const list=S.ph[d.r]||[];const data=list[+d.i];if(data)savePhotoToDevice(data,'EDL_'+(S.v.rdv||'')+'_'+(d.r)+'_'+(+d.i+1)+'.jpg');return}
@@ -1339,26 +1422,36 @@ document.addEventListener('click',e=>{
   if(d.act==='libSave'){
     const name=($('#libName')&&$('#libName').value||'').trim();
     if(name)S.v._libName=name;
-    saveToLib(name);render();return;
+    saveToLib(name).then(()=>render());return;
   }
   if(d.act==='libLoad'){
     const e=EDL_LIB.find(x=>x.id===d.id);
     if(!e||!e.data){msg('Sauvegarde introuvable');return}
-    if(!applySnapshot(e.data)){msg('Sauvegarde illisible');return}
-    S.v._libName=e.name||'';
-    S.v._libId=e.id;
-    msg('EDL ouvert : '+(e.name||''));
-    render();return;
+    (async()=>{
+      let snap=e.data;
+      if(e.phIdb){
+        let r=null;
+        try{r=await libPhGet(e.id)}catch(err){console.warn(err)}
+        if(!r&&e.phN)msg('Photos de cette sauvegarde introuvables sur l’appareil','warn');
+        snap=Object.assign({},e.data,{ph:r&&r.ph||{},phCap:r&&r.phCap||{}});
+      }
+      if(!applySnapshot(snap)){msg('Sauvegarde illisible');return}
+      S.v._libName=e.name||'';
+      S.v._libId=e.id;
+      msg('EDL ouvert : '+(e.name||''));
+      render();
+    })();
+    return;
   }
   if(d.act==='libUpdate'){
     const name=($('#libName')&&$('#libName').value||'').trim();
     if(name)S.v._libName=name;
-    if(updateLibEntry(d.id))msg('Sauvegarde mise à jour');
-    else msg('Mise à jour impossible');
-    render();return;
+    updateLibEntry(d.id).then(ok=>{if(ok)msg('Sauvegarde mise à jour','ok');else msg('Mise à jour impossible','err');render()});
+    return;
   }
   if(d.act==='libDel'){
     EDL_LIB=EDL_LIB.filter(x=>x.id!==d.id);
+    libPhDel(d.id).catch(()=>{});
     try{saveLib()}catch(e){}
     render();return;
   }
@@ -1629,6 +1722,7 @@ function applyImport(j,mode,keepStates){
   try{
     const newBaseline=mode==='sortie'?clone({v,rooms,x,san,iv,kl,locE,locS}):(isObj(j.baseline)?clone(j.baseline):null);
     S.v=v;S.rooms=rooms;S.cp=cp;S.x=x;S.iv=iv;S.san=san;S.an=an;S.kl=kl;
+    S.phCap=isObj(j.phCap)?clone(j.phCap):{};
     // Photos : copie défensive (ne jamais perdre les photos du JSON)
     try{
       if(isObj(ph)){
@@ -1658,7 +1752,7 @@ function applyImport(j,mode,keepStates){
         return {id:o.id};
       });
       S.locE=[];
-      S.ph={};
+      S.ph={};S.phCap={};
       const clearSig=k=>{delete S.v[k];delete S.v[k+'lock'];delete S.v[k+'ts'];delete S.v[k+'n']};
       SIG.forEach(([k])=>clearSig(k));
       Object.keys(S.v).forEach(k=>{if(/^sgS|^sgE/.test(k)&&k.includes('x'))delete S.v[k]});
@@ -1672,7 +1766,7 @@ function applyImport(j,mode,keepStates){
       S.v.sensE=true;delete S.v.sensS;
       ['ent','entem','entte','entrep','sor','sorem','sorte','sorrep','nadr','ncp','nville'].forEach(k=>delete S.v[k]);
       S.locE=[];S.locS=[];
-      S.ph={};
+      S.ph={};S.phCap={};
       SIG.forEach(([k])=>{delete S.v[k];delete S.v[k+'lock'];delete S.v[k+'ts'];if(k!=='sgX')delete S.v[k+'n']});
       Object.keys(S.v).forEach(k=>{if(/^(sgSx|sgEx)/.test(k))delete S.v[k]});
       if(!keepStates){
@@ -1752,9 +1846,13 @@ document.addEventListener('focusin',e=>{$('#qb').style.display=e.target.classLis
 
 // ===== Pré-remplissage automatique depuis les paramètres d'URL (Jotform) =====
 (function prefillFromURL() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.size === 0) return;
+  let params;
+  try { params = new URLSearchParams(window.location.search); } catch(e) { return; }
+  if (params.size === 0) return;
+  // Les paramètres sont lus une seule fois puis retirés de l'URL : sinon chaque rechargement
+  // ré-écraserait les corrections faites dans l'appli.
+  try { history.replaceState(null, '', location.pathname + location.hash); } catch(e) {}
+  const apply = () => { try {
     const get = (key) => {
       const val = params.get(key);
       return val ? val.trim() : '';
@@ -1840,10 +1938,29 @@ document.addEventListener('focusin',e=>{$('#qb').style.display=e.target.classLis
       try { save(); } catch(e) {}
       try { msg(filled + ' champ(s) pré-rempli(s) depuis Jotform'); } catch(e) {}
     }
-  } catch(e) { console.error('Erreur prefillFromURL', e); }
+  } catch(e) { console.error('Erreur prefillFromURL', e); } };
+  let hasWork = false;
+  try { hasWork = allTabEntries().some(([id]) => tabFilled(id)); } catch(e) {}
+  if (!hasWork) { apply(); return; }
+  // Un EDL est déjà en cours : on demande avant de toucher à quoi que ce soit.
+  window.addEventListener('load', () => {
+    showModal(`<h3 style="margin:0 0 10px">Nouveau rendez-vous reçu</h3>
+      <p class="lg" style="margin:0 0 14px">Un état des lieux est déjà en cours sur cet appareil. Que faire des informations du formulaire (RDV ${esc(get_(params,'rdv'))}${get_(params,'client')?' · '+esc(get_(params,'client')):''}) ?</p>
+      <div class="act" style="flex-direction:column;align-items:stretch;margin:0">
+        <button class="btn p sm" id="pfNew">Nouvel EDL avec ces informations</button>
+        <button class="btn sm" id="pfMerge">Remplir l’EDL en cours (écrase les champs concernés)</button>
+        <button class="btn d sm" id="pfSkip">Ignorer le formulaire</button>
+      </div>`);
+    const done = () => { window._modalOk = null; hideModal(); };
+    $('#pfNew').onclick = () => { done(); remindJson(() => { S = fresh(); S.ph = {}; S.phCap = {}; apply(); render(); save(); savePh(); }, 'Continuer sans exporter'); };
+    $('#pfMerge').onclick = () => { done(); apply(); render(); };
+    $('#pfSkip').onclick = done;
+  });
 })();
+function get_(p, k) { const v = p.get(k); return v ? v.trim() : ''; }
 
 
 /* a11y dans js/a11y.js */
+window.addEventListener('load',()=>{if(S.tab==='lib')try{render()}catch(e){}});
 
 render();

@@ -1,5 +1,5 @@
 /* EDL 06 IMMO — service worker (cache hors-ligne) */
-const CACHE = 'edl-v14';
+const CACHE = 'edl-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -50,10 +50,14 @@ self.addEventListener('fetch', event => {
   const sameOrigin = url.origin === self.location.origin;
   const isFont = FONT_HOSTS.includes(url.hostname);
   if (!sameOrigin && !isFont) return;
+  // Navigation avec ?query (lien Jotform) : on sert/stocke la page sans la query,
+  // sinon hors-ligne le lien ne trouve rien en cache et les données client finissent dans le cache.
+  const isNavReq = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
+  const hasQuery = sameOrigin && isNavReq && url.search !== '';
   event.respondWith(
-    caches.match(req).then(cached => {
+    caches.match(req, hasQuery ? {ignoreSearch: true} : undefined).then(cached => {
       const fetched = fetch(req).then(res => {
-        if (res && (res.ok || (isFont && res.type === 'opaque'))) {
+        if (!hasQuery && res && (res.ok || (isFont && res.type === 'opaque'))) {
           const clone = res.clone();
           caches.open(CACHE).then(c => c.put(req, clone));
         }

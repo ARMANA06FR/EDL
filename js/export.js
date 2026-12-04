@@ -202,7 +202,14 @@ $('#exp').onclick=()=>confirmIfIncomplete('exporter en PDF',()=>choosePdfModeThe
 $('#exphtml').onclick=()=>confirmIfIncomplete('exporter en HTML',doExportHtml);
 /* ---- Horodatage et empreinte numérique (SHA-256) ---- */
 let DOC_HASH=null;
-function canonPayload(o){const j=o||S;return JSON.stringify({v:j.v,rooms:j.rooms,cp:j.cp,x:j.x,iv:j.iv,an:j.an,kl:j.kl,ph:j.ph||{},san:j.san,locE:j.locE,locS:j.locS,baseline:j.baseline,chif:j.chif})}
+/* Les légendes photos entrent dans l'empreinte uniquement s'il y en a : les anciens PDF/JSON (sans légendes) restent vérifiables à l'identique. */
+function canonPayload(o){
+  const j=o||S;
+  const p={v:j.v,rooms:j.rooms,cp:j.cp,x:j.x,iv:j.iv,an:j.an,kl:j.kl,ph:j.ph||{},san:j.san,locE:j.locE,locS:j.locS,baseline:j.baseline,chif:j.chif};
+  const caps=j.phCap;
+  if(caps&&typeof caps==='object'&&Object.values(caps).some(b=>b&&typeof b==='object'&&Object.keys(b).length))p.phCap=caps;
+  return JSON.stringify(p);
+}
 async function sha256Hex(str){const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 const fmtHash=hex=>hex.toUpperCase().match(/.{8}/g).join(' ');
 function fmtTs(iso){try{const d=new Date(iso);if(isNaN(d))return String(iso);return d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR')}catch(e){return String(iso)}}
@@ -256,7 +263,7 @@ $('#shr').onclick=()=>confirmIfIncomplete('partager',doShare);
 $('#rcls').onclick=()=>{$('#recap').classList.remove('show');$('#recap').innerHTML='';$('#rcls').style.display='none'};
 const doExportJson=async()=>{
   const name=docName('json');
-  const payload={v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
+  const payload={v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph||{},phCap:S.phCap||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
   const data=JSON.stringify(payload);
   const nPh=Object.values(payload.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
   try{const d=window.claude&&await claude.use('downloads');if(d){await d.save({filename:name,data});markJsonExported();msg('JSON exporté'+(nPh?' ('+nPh+' photo(s))':''));return}}catch(e){}
