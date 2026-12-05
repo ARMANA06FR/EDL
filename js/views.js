@@ -195,7 +195,6 @@ function compareList(){
 }
 function edlProgress(){
   const entries=typeof allTabEntries==='function'?allTabEntries():[];
-  // Exclure cli/cat du calcul de progression constat
   const work=entries.filter(([id])=>id!=='cli'&&id!=='cat');
   const total=work.length||1;
   const done=work.filter(([id])=>tabDone(id)).length;
@@ -204,6 +203,22 @@ function edlProgress(){
 function homeBackBar(title){
   return `<div class="home-back"><button type="button" class="btn sm" data-act="goHome" aria-label="Retour à l'accueil">← Accueil</button><strong>${esc(title||'')}</strong></div>`;
 }
+function checklistItem(go,title,sub,status){
+  // status: 'done' | 'busy' | 'todo'
+  const mark=status==='done'?'✓':(status==='busy'?'!':'');
+  const cls=status==='done'?'is-done':(status==='busy'?'is-busy':'');
+  const stLab=status==='done'?'Terminé':(status==='busy'?'En cours':'À faire');
+  return `<button type="button" class="check-item ${cls}" data-act="goTab" data-tab="${go}">
+    <span class="check-mark" aria-hidden="true">${mark}</span>
+    <span class="check-body"><strong>${esc(title)}</strong>${sub?`<span class="check-sub">${esc(sub)}</span>`:''}</span>
+    <span class="check-status">${esc(stLab)}</span>
+  </button>`;
+}
+function sectionStatus(id){
+  if(tabDone(id))return 'done';
+  if(tabStarted(id))return 'busy';
+  return 'todo';
+}
 function renderHome(){
   const prog=edlProgress();
   const sens=S.v.sensS&&!S.v.sensE?'Sortie':(S.v.sensE&&!S.v.sensS?'Entrée':(S.v.sensE&&S.v.sensS?'Entrée / Sortie':'EDL'));
@@ -211,47 +226,89 @@ function renderHome(){
   const adr=(S.v.adr||'').trim();
   const ville=(S.v.ville||'').trim();
   const lieu=[adr,ville].filter(Boolean).join(', ')||'Adresse non renseignée';
-  const rdv=[S.v.date,S.v.heure].filter(Boolean).join(' · ')||'Date non renseignée';
-  const roomsDone=S.rooms.filter(r=>tabDone(r.id)).length;
-  const tile=(go,ico,title,sub,extraCls='')=>`<button type="button" class="home-tile ${extraCls}" data-act="goTab" data-tab="${go}"><span class="home-tile-ico">${ico}</span><strong>${esc(title)}</strong><span class="home-tile-sub">${esc(sub)}</span></button>`;
+  const rdv=[S.v.date,S.v.heure].filter(Boolean).join(' · ')||'';
+
+  // Prochaine section à faire (pour CTA)
+  const sequence=[];
+  sequence.push(['gen','Présentation & parties']);
+  sequence.push(['cpt','Compteurs']);
+  sequence.push(['equi','Équipements']);
+  S.rooms.forEach(r=>sequence.push([r.id,r.n||'Pièce']));
+  sequence.push(['inv','Inventaire mobilier']);
+  sequence.push(['ann','Annexes']);
+  sequence.push(['cles','Clés']);
+  if(isSortant())sequence.push(['net','Nettoyage']);
+  if(S.baseline){sequence.push(['cmp','Comparatif']);sequence.push(['chif','Chiffrage']);}
+  sequence.push(['sig','Signatures & documents']);
+  const next=sequence.find(([id])=>!tabDone(id));
+
   let h='';
-  h+=`<div class="home-hero">
+  h+=`<div class="home-hero check-hero">
     <div class="home-hero-top"><span class="home-badge">${esc(sens)}</span><span class="home-pct">${prog.pct} %</span></div>
     <h2 class="home-title">${esc(client)}</h2>
     <div class="home-meta">${esc(lieu)}</div>
-    <div class="home-meta">${esc(rdv)}</div>
+    ${rdv?`<div class="home-meta">${esc(rdv)}</div>`:''}
     <div class="home-progress"><span style="width:${prog.pct}%"></span></div>
     <div class="home-meta">${prog.done} / ${prog.total} sections terminées</div>
-    <button type="button" class="btn p home-cta" data-act="goTab" data-tab="gen">Continuer le constat</button>
+    ${next?`<button type="button" class="btn p home-cta" data-act="goTab" data-tab="${next[0]}">Continuer — ${esc(next[1])}</button>`:
+      `<button type="button" class="btn p home-cta" data-act="goTab" data-tab="sig">Visite terminée — signatures</button>`}
   </div>`;
+
   h+=`<div class="home-actions">
     <button type="button" class="btn" data-act="goHomeNew">＋ Nouveau</button>
     <button type="button" class="btn" data-act="goTab" data-tab="lib">📂 Mes EDL</button>
     <button type="button" class="btn" data-act="goTab" data-tab="cli">👥 Clients</button>
+    <button type="button" class="btn" data-act="goTab" data-tab="cat">📖 Catalogue</button>
   </div>`;
-  h+=`<div class="home-grid">
-    ${tile('cpt','⚡','Compteurs', (S.cp||[]).length+' relevé'+((S.cp||[]).length>1?'s':''))}
-    ${tile('equi','🔧','Équipements', tabDone('equi')?'Terminé':(tabStarted('equi')?'En cours':'À compléter'))}
-    ${tile('rooms','🏠','Pièces', roomsDone+'/'+S.rooms.length+' terminée'+(roomsDone>1?'s':''))}
-    ${tile('inv','📦','Inventaire', (S.iv||[]).length? (S.iv.length+' objet'+(S.iv.length>1?'s':'')) : 'Mobilier')}
-    ${tile('ann','🚪','Annexes', (S.an||[]).length? S.an.length+' annexe'+(S.an.length>1?'s':'') : '—')}
-    ${tile('cles','🔑','Clés', (typeof total==='function'?total():0)+' remise'+(total()>1?'s':''))}
-    ${isSortant()?tile('net','✨','Nettoyage', tabDone('net')?'Terminé':(S.v.net||'Sortie')):''}
-    ${S.baseline?tile('cmp','📊','Comparatif','Entrée → sortie'):''}
-    ${S.baseline?tile('chif','💶','Chiffrage', tabStarted('chif')?'En cours':'Sortie'):''}
-    ${tile('sig','✍️','Signatures', tabDone('sig')?'Terminées':'Finaliser')}
-    ${tile('cat','📖','Catalogue','Barèmes & postes')}
-  </div>`;
+
+  h+=`<div class="check-list">`;
+  h+=`<div class="check-group-label">Déroulé de la visite</div>`;
+
+  // 1. Présentation
+  {
+    const st=sectionStatus('gen');
+    const bits=[];
+    if(S.v.sensE||S.v.sensS)bits.push(sens);
+    if((S.v.client||'').trim())bits.push('client');
+    h+=checklistItem('gen','Présentation & parties',bits.join(' · ')||'Type, client, RDV, locataires',st);
+  }
+  // 2. Compteurs
+  h+=checklistItem('cpt','Compteurs',(S.cp||[]).length?((S.cp.length)+' compteur'+(S.cp.length>1?'s':'')):'Eau, électricité, gaz…',sectionStatus('cpt'));
+  // 3. Équipements
+  h+=checklistItem('equi','Équipements',tabDone('equi')?'Terminé':(tabStarted('equi')?'Chauffage, DAAF, sécurité…':'Chauffage, ECS, DAAF…'),sectionStatus('equi'));
+
+  // 4. Pièces (une ligne chacune, ordre métier)
+  h+=`<div class="check-group-label">Pièces</div>`;
+  S.rooms.forEach(r=>{
+    const st=sectionStatus(r.id);
+    let sub='';
+    if(st==='busy')sub='En cours de saisie';
+    else if(st==='done')sub='Section terminée';
+    else sub=(TPL[r.t]&&TPL[r.t].l)||'';
+    h+=checklistItem(r.id,r.n||'Pièce',sub,st);
+  });
+
+  h+=`<div class="check-group-label">Fin de visite</div>`;
+  h+=checklistItem('inv','Inventaire mobilier',(S.iv||[]).length?(S.iv.length+' objet'+(S.iv.length>1?'s':'')):'Meubles et objets',sectionStatus('inv'));
+  h+=checklistItem('ann','Annexes',(S.an||[]).length?(S.an.length+' annexe'+(S.an.length>1?'s':'')):'Cave, garage, boîte aux lettres…',sectionStatus('ann'));
+  h+=checklistItem('cles','Clés',(typeof total==='function'?total()+' remise'+(total()>1?'s':''):'Remise des clés'),sectionStatus('cles'));
+  if(isSortant()){
+    h+=checklistItem('net','Nettoyage',S.v.net||'État du logement à la sortie',sectionStatus('net'));
+  }
+  if(S.baseline){
+    h+=checklistItem('cmp','Comparatif entrée / sortie','Écarts et dégradations',sectionStatus('cmp'));
+    h+=checklistItem('chif','Chiffrage','Devis et retenues',sectionStatus('chif'));
+  }
+  h+=checklistItem('sig','Signatures & documents','Clôture de l’EDL',sectionStatus('sig'));
+  h+=`</div>`;
   return h;
 }
 function renderRoomsHub(){
+  // Conservé : liste pièces (accès aussi via onglet Pièces)
   let h=homeBackBar('Pièces');
-  h+=`<div class="home-grid home-rooms">`;
+  h+=`<div class="check-list">`;
   S.rooms.forEach(r=>{
-    const done=tabDone(r.id), started=tabStarted(r.id);
-    const st=done?'Terminée':(started?'En cours':'À faire');
-    const cls=done?'is-done':(started?'is-started':'');
-    h+=`<button type="button" class="home-tile ${cls}" data-act="goTab" data-tab="${r.id}"><span class="home-tile-ico">${done?'✓':(started?'…':'○')}</span><strong>${esc(r.n||'Pièce')}</strong><span class="home-tile-sub">${esc(st)}</span></button>`;
+    h+=checklistItem(r.id,r.n||'Pièce',tabDone(r.id)?'Terminée':(tabStarted(r.id)?'En cours':'À faire'),sectionStatus(r.id));
   });
   h+=`</div>`;
   h+=`<div class="act" style="margin-top:12px"><select id="nt" style="width:auto">${Object.entries(TPL).map(([k,v])=>`<option value="${k}">${esc(v.l)}</option>`).join('')}</select><button class="btn sm" data-act="add">Ajouter une pièce</button></div>`;

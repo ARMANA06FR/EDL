@@ -1,5 +1,5 @@
 /* EDL 06 IMMO — service worker (cache hors-ligne) */
-const CACHE = 'edl-v25';
+const CACHE = 'edl-v26';
 const ASSETS = [
   './',
   './index.html',
