@@ -1,4 +1,9 @@
 /* EDL 06 IMMO — composants de formulaire, pièces, compteurs, contrôles de cohérence */
+/** Boutons 1/2 en sortie uniquement */
+function sortieFlags(k){
+  if(typeof isSortant!=='function'||!isSortant())return '';
+  return '<div class="rsub"><button class="c'+(S.v[k+'1']?' on':'')+'" data-k="'+k+'1" data-t="1">1 · À réparer</button><button class="c'+(S.v[k+'2']?' on':'')+'" data-k="'+k+'2" data-t="1">2 · À nettoyer</button></div>';
+}
 const sel=(k,o,noOther)=>{
   const opts=(o||[]).filter(x=>x!=='Autre');
   const v=S.v[k]||'';
@@ -36,7 +41,10 @@ function renderEqui(){
   const showEcsEntretien=showEcsIndiv&&ecsModes.length>0;
 
   let h='<h2>Équipements</h2>';
-  const equiBlock=(title,body)=>`<div class="it"><div class="hd"><b>${esc(title)}</b></div><div class="g">${body}</div></div>`;
+  const equiBlock=(title,body,flagKey)=>{
+  const etat=flagKey&&isSortant()?`<div class="row" style="margin-top:6px"><label class="f" style="width:auto;min-width:120px">État${sel(flagKey+'s',SS,true)}</label>${sortieFlags(flagKey)}</div>`:'';
+  return `<div class="it"><div class="hd"><b>${esc(title)}</b></div><div class="g">${body}</div>${etat}</div>`;
+};
   const typeSeg=(k,label)=>`<div class="seg"><span>${esc(label)}</span>${['Individuel','Collectif','Aucun'].map(o=>chip(k,o,o)).join('')}</div>`;
   const energieSeg=(k,label,opts)=>`<div class="seg"><span>${esc(label)}</span>${opts.map(o=>chip(k,o,o)).join('')}</div>`;
   const CHF_NRG=['Électrique','Gaz','Fioul','Bois/Granulés','Climatisation réversible','Autre'];
@@ -59,7 +67,7 @@ function renderEqui(){
     }
   }
   ch+=fld(['chfObs','Observations chauffage','textarea']);
-  h+=equiBlock('Chauffage',ch);
+  h+=equiBlock('Chauffage',ch,'equi.chf.');
 
   // --- ECS ---
   let ecs='';
@@ -75,7 +83,7 @@ function renderEqui(){
     }
   }
   ecs+=fld(['ecsObs','Observations ECS','textarea']);
-  h+=equiBlock('Eau chaude sanitaire (ECS)',ecs);
+  h+=equiBlock('Eau chaude sanitaire (ECS)',ecs,'equi.ecs.');
 
   // --- DAAF ---
   let daaf='';
@@ -87,14 +95,14 @@ function renderEqui(){
     daaf+=fld(['daafDate','Date de mise en service / remplacement','date']);
   }
   daaf+=fld(['daafObs','Observations DAAF','textarea']);
-  h+=equiBlock('Détecteurs de fumée (DAAF)',daaf);
+  h+=equiBlock('Détecteurs de fumée (DAAF)',daaf,'equi.daaf.');
 
   // --- Sécurité ---
   let sec='';
   sec+=fld(['secItems','Éléments',['Alarme','Centrale','Clavier','Sirène','Détecteur de mouvement','Coupure d’urgence électrique']]);
   if(multiVal('secItems').includes('Détecteur de mouvement'))sec+=fld(['secDetNb','Nombre de détecteurs de mouvement']);
   sec+=fld(['secObs','Observations sécurité','textarea']);
-  h+=equiBlock('Sécurité',sec);
+  h+=equiBlock('Sécurité',sec,'equi.sec.');
 
   // --- Incendie ---
   let incb='';
@@ -106,14 +114,14 @@ function renderEqui(){
     if(inc.some(x=>x.startsWith('RIA')))incb+=fld(['incRiaNb','Nombre de RIA']);
   }
   incb+=fld(['incObs','Observations incendie','textarea']);
-  h+=equiBlock('Incendie',incb);
+  h+=equiBlock('Incendie',incb,'equi.inc.');
 
   // --- Internet ---
   let net='';
   net+=fld(['netItems','Éléments',['Box internet','Borne wifi','Baie de brassage']]);
   if(multiVal('netItems').includes('Borne wifi'))net+=fld(['netWifiNb','Nombre de bornes wifi']);
   net+=fld(['netObs','Observations internet','textarea']);
-  h+=equiBlock('Internet',net);
+  h+=equiBlock('Internet',net,'equi.net.');
 
   h+=photoBlock('equi','Photos équipements');
   h+=`<div class="act"><button class="btn ${S.v['equi.done']?'p':''} sm" data-act="donebtn" data-r="equi">${S.v['equi.done']?'✓ Section terminée':'Marquer comme terminée'}</button></div>`;
@@ -175,16 +183,8 @@ function roomItems(r){
   return h;
 }
 const SC_LAV=SC.filter(c=>!['Flexible','Douchette','Inverseur'].includes(c));
-const sanItem=(k,n,cols,extra,roomId)=>{cols=cols||SC;const display=S.v[k+'nm']||n;return `<div class="it${S.v[k+'s']?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupsan" data-r="${roomId||''}" title="Dupliquer juste en dessous">+</button>${extra||''}</div><div class="g"><label class="f">Revêtement${sel(k+'r',REV)}</label><label class="f">État${sel(k+'s',SS,true)}</label>${cols.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${ob(k)}</div>`};
-const san=id=>{
-  let h='<h3>Sanitaires</h3>';
-  SN.forEach((n,i)=>{
-    h+=sanItem('sn'+id+'.'+i+'.',n,null,'',id);
-  });
-  (S.san[id]||[]).forEach(eid=>{h+=sanItem('sn'+id+'.x'+eid+'.','Lavabo',null,`<button class="mini d" data-act="delsan" data-r="${id}" data-id="${eid}" title="Retirer">×</button>`,id)});
-  return h;
-};
-const wcCard=id=>{const k='wcg'+id+'.',filled=WCF.some((c,j)=>S.v[k+j]);const display=S.v[k+'nm']||'WC';return `<div class="it${filled?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupwc" data-r="${id}" title="Dupliquer le bloc WC">+</button></div><div class="g">${WCF.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${ob(k)}</div>`};
+const sanItem=(k,n,cols,extra,roomId)=>{cols=cols||SC;const display=S.v[k+'nm']||n;return `<div class="it${S.v[k+'s']?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupsan" data-r="${roomId||''}" title="Dupliquer juste en dessous">+</button>${extra||''}</div><div class="g"><label class="f">Revêtement${sel(k+'r',REV)}</label><label class="f">État${sel(k+'s',SS,true)}</label>${cols.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${sortieFlags(k)}${ob(k)}</div>`};
+const wcCard=id=>{const k='wcg'+id+'.',filled=WCF.some((c,j)=>S.v[k+j]);const display=S.v[k+'nm']||'WC';return `<div class="it${filled?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupwc" data-r="${id}" title="Dupliquer le bloc WC">+</button></div><div class="g">${WCF.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${sortieFlags(k)}${ob(k)}</div>`};
 const meters=()=>`<h3>Compteurs</h3>`+S.cp.map(c=>{const k='cp'+c.id,l=MT[c.t],f=(s,t)=>`<label class="f">${t}<input data-k="${k+s}" value="${esc(S.v[k+s]||'')}"></label>`;
   const svc=`<div class="seg"><span>État</span><button class="c${S.v[k+'svc']==='En service'?' on':''}" data-k="${k}svc" data-v="En service">En service</button><button class="c${S.v[k+'svc']==='Coupé(e)'?' on':''}" data-k="${k}svc" data-v="Coupé(e)">Coupé(e)</button></div>`;
   return `<div class="it"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-cpname="${c.id}" value="${esc(c.t)}"><button class="mini" data-act="dupcp" data-r="${c.id}" title="Dupliquer juste en dessous">+</button>${c.orig?'':`<button class="btn d sm" data-act="delcp" data-r="${c.id}">Retirer</button>`}</div><div class="g">${f('n','N° compteur')}${f('e','Emplacement')}${f('a',l[0])}${l[1]?f('b',l[1]):''}</div>${svc}<label class="f">Observations<textarea class="ob" rows="1" data-k="${k}obs" placeholder="Observations">${esc(S.v[k+'obs']||'')}</textarea></label></div>`}).join('')+`<div class="act"><select id="nc" style="width:auto">${Object.keys(MT).map(t=>`<option>${t}</option>`).join('')}</select><button class="btn sm" data-act="addcp">Ajouter un compteur</button></div>`;
