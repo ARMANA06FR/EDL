@@ -48,10 +48,10 @@ function compareList(){
   };
   S.rooms.forEach(r=>{
     const ex=S.x[r.id]||[];
-    TPL[r.t].i.forEach((x,i)=>{const k=r.id+'.t'+i;add(r.n,x[0],k+'s',k+'b',k)});
-    ex.forEach(e=>{const k=r.id+'.'+e.id;add(r.n,e.n,k+'s',k+'b',k)});
-    if(r.t==='sdb'){SN.forEach((n,i)=>{const k='sn'+r.id+'.'+i+'.';add(r.n,n,k+'s',k+'b')});(S.san[r.id]||[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';add(r.n,'Lavabo',k+'s',k+'b')})}
-    if(r.t==='wc'){const kg='wcg'+r.id+'.';WCF.forEach((c,j)=>add(r.n,c,kg+j,null));const ks='wcs'+r.id+'.';add(r.n,'Lave-main',ks+'s',ks+'b')}
+    TPL[r.t].i.forEach((x,i)=>{const k=r.id+'.t'+i;const nm=(S.v[k+'nm']||'').trim()||x[0];add(r.n,nm,k+'s',k+'b',k)});
+    ex.forEach(e=>{const k=r.id+'.'+e.id;const nm=(S.v[k+'nm']||'').trim()||e.n;add(r.n,nm,k+'s',k+'b',k)});
+    if(r.t==='sdb'){SN.forEach((n,i)=>{const k='sn'+r.id+'.'+i+'.';const nm=(S.v[k+'nm']||'').trim()||n;add(r.n,nm,k+'s',k+'b')});(S.san[r.id]||[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';const nm=(S.v[k+'nm']||'').trim()||'Lavabo';add(r.n,nm,k+'s',k+'b')})}
+    if(r.t==='wc'){const kg='wcg'+r.id+'.';WCF.forEach((c,j)=>add(r.n,c,kg+j,null));const ks='wcs'+r.id+'.';const nmLav=(S.v[ks+'nm']||'').trim()||'Lave-main';add(r.n,nmLav,ks+'s',ks+'b')}
   });
   const bIv=S.baseline.iv||[];
   S.iv.forEach(cur=>{
