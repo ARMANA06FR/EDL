@@ -37,7 +37,7 @@ function applyImport(j,mode,keepStates){
   const locS=Array.isArray(j.locS)?j.locS:[];
   try{
     const newBaseline=mode==='sortie'?clone({v,rooms,x,san,iv,kl,locE,locS}):(isObj(j.baseline)?clone(j.baseline):null);
-    S.v=v;S.rooms=rooms;S.cp=cp;S.x=x;S.iv=iv;S.san=san;S.an=an;S.kl=kl;
+    S.v=v;S.rooms=rooms;S.cp=cp;S.x=x||{};S.iv=iv||[];S.san=san&&typeof san==='object'?san:{};S.an=an||[];S.kl=kl||[];
     S.phCap=isObj(j.phCap)?clone(j.phCap):{};
     // Photos : copie défensive (ne jamais perdre les photos du JSON)
     try{

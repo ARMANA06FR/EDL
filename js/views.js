@@ -53,7 +53,7 @@ function compareList(){
     ex.forEach(e=>{const k=r.id+'.'+e.id;const nm=(S.v[k+'nm']||'').trim()||e.n;add(r.n,nm,k+'s',k+'b',k)});
     if(r.t==='sdb'){
       SN.forEach((n,i)=>{const k='sn'+r.id+'.'+i+'.';const nm=(S.v[k+'nm']||'').trim()||n;add(r.n,nm,k+'s',k+'b',k)});
-      (S.san[r.id]||[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';const nm=(S.v[k+'nm']||'').trim()||'Lavabo';add(r.n,nm,k+'s',k+'b',k)});
+      (Array.isArray(S.san&&S.san[r.id])?S.san[r.id]:[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';const nm=(S.v[k+'nm']||'').trim()||'Lavabo';add(r.n,nm,k+'s',k+'b',k)});
       // Bloc WC éventuellement présent dans une SDB
       const kg='wcg'+r.id+'.';
       if(WCF.some((c,j)=>bv[kg+j]||S.v[kg+j])||S.v[kg+'1']||S.v[kg+'2']){
@@ -89,7 +89,7 @@ function compareList(){
       const ks='wcs'+r.id+'.';
       const nmLav=(S.v[ks+'nm']||'').trim()||'Lave-main';
       add(r.n,nmLav,ks+'s',ks+'b',ks);
-      (S.san[r.id]||[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';const nm=(S.v[k+'nm']||'').trim()||'Lave-main';add(r.n,nm,k+'s',k+'b',k)});
+      (Array.isArray(S.san&&S.san[r.id])?S.san[r.id]:[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';const nm=(S.v[k+'nm']||'').trim()||'Lave-main';add(r.n,nm,k+'s',k+'b',k)});
     }
   });
   // Inventaire mobilier

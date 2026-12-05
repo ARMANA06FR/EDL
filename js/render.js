@@ -8,6 +8,18 @@ function render(){
   }
 }
 function renderCore(){
+  if(!S.san||typeof S.san!=='object')S.san={};
+  if(!S.x||typeof S.x!=='object')S.x={};
+  if(typeof san!=='function'){
+    // Secours si forms.js ancien encore en cache
+    window.san=function(id){
+      let h='<h3>Sanitaires</h3>';
+      (typeof SN!=='undefined'?SN:['Baignoire','Douche','Lavabo','Bidet']).forEach((n,i)=>{
+        h+=(typeof sanItem==='function'?sanItem('sn'+id+'.'+i+'.',n,null,'',id):'');
+      });
+      return h;
+    };
+  }
   tabs();const a=$('#app'),T=S.tab;let h='';
   if(T==='gen'){
     const sO=S.v.sensS&&!S.v.sensE,eO=S.v.sensE&&!S.v.sensS;

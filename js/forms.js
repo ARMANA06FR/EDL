@@ -253,10 +253,10 @@ function tabStarted(id){
     const pre=id+'.';
     if(Object.keys(S.v).some(k=>k.indexOf(pre)===0&&!isMetaKey(k)&&k!==id+'.done'&&hasVal(S.v[k])))return true;
     if(S.ph[id]&&S.ph[id].length)return true;
-    if(S.x[id]&&S.x[id].length)return true;
+    if(S.x&&S.x[id]&&S.x[id].length)return true;
     // Sanitaires / WC : valeurs réellement saisies
     if(Object.keys(S.v).some(k=>(k.indexOf('sn'+id+'.')===0||k.indexOf('wcs'+id+'.')===0||k.indexOf('wcg'+id+'.')===0)&&!isMetaKey(k)&&hasVal(S.v[k])))return true;
-    if(S.san[id]&&S.san[id].length)return true;
+    if(S.san&&S.san[id]&&S.san[id].length)return true;
     return false;
   }
   return Object.keys(S.v).some(k=>k.indexOf(id+'.')===0&&!isMetaKey(k)&&hasVal(S.v[k]))||!!(S.ph[id]&&S.ph[id].length);
