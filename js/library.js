@@ -79,7 +79,7 @@ function applySnapshot(j){
   S.baseline=j.baseline||null;
   S.chif=j.chif||null;
   S.phCap=isObj(j.phCap)?j.phCap:{};
-  S.tab='gen';
+  S.tab='home';
   save();savePh();
   return true;
 }

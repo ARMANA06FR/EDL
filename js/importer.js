@@ -104,7 +104,7 @@ function applyImport(j,mode,keepStates){
       // Compteurs : garder n°/emplacement, vider index et état
       (S.cp||[]).forEach(c=>{const k='cp'+c.id;delete S.v[k+'a'];delete S.v[k+'b'];delete S.v[k+'svc'];delete S.v[k+'obs']});
     }
-    S.tab='gen';
+    S.tab='home';
     try{save()}catch(e){console.warn(e)}
     try{savePh()}catch(e){console.warn(e)}
     render();

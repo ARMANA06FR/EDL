@@ -21,7 +21,9 @@ function renderCore(){
     };
   }
   tabs();const a=$('#app'),T=S.tab;let h='';
-  if(T==='gen'){
+  if(T==='home'){h=renderHome()}
+  else if(T==='rooms'){h=renderRoomsHub()}
+  else if(T==='gen'){
     const sO=S.v.sensS&&!S.v.sensE,eO=S.v.sensE&&!S.v.sensS;
     const repField=(k,lab)=>{
       const open=!!(S.v[k]||S.v['_show_'+k]);
@@ -185,6 +187,12 @@ function renderCore(){
     h+=photoBlock(r.id);
     h+=`<div class="act"><button class="btn ${S.v[r.id+'.done']?'p':''} sm" data-act="donebtn" data-r="${r.id}">${S.v[r.id+'.done']?'✓ Pièce terminée':'Marquer la pièce comme terminée'}</button></div>`;
     h+=`<h3>Ajouter une pièce</h3><div class="act"><select id="nt" style="width:auto">${Object.entries(TPL).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</select><button class="btn sm" data-act="add">Ajouter</button><button class="btn d sm" data-act="del" data-r="${r.id}">Supprimer cette pièce</button></div>`;
+  }
+  if(T!=='home'&&T!=='rooms'&&typeof homeBackBar==='function'){
+    const room=S.rooms.find(r=>r.id===T);
+    const titles={gen:'Identité & RDV',cli:'Clients',lib:'Mes EDL',cpt:'Compteurs',equi:'Équipements',inv:'Inventaire',ann:'Annexes',cles:'Clés',net:'Nettoyage',cmp:'Comparatif',chif:'Chiffrage',sig:'Signatures',cat:'Catalogue'};
+    const title=room?(room.n||'Pièce'):(titles[T]||'');
+    h=homeBackBar(title)+h;
   }
   a.innerHTML=h;
   a.querySelectorAll('textarea.ob').forEach(grow);

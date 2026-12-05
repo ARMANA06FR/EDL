@@ -1,6 +1,17 @@
 /* EDL 06 IMMO — clics, saisies, modales, compression des photos */
 document.addEventListener('click',e=>{
   const tb=e.target.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;render();scrollTo(0,0);save();return}
+  const actEl=e.target.closest('[data-act]');
+  if(actEl){
+    const act=actEl.dataset.act;
+    if(act==='goHome'){S.tab='home';render();scrollTo(0,0);save();return}
+    if(act==='goTab'){S.tab=actEl.dataset.tab||'home';render();scrollTo(0,0);save();return}
+    if(act==='goHomeNew'){
+      const neu=document.getElementById('neu');
+      if(neu){neu.click();return}
+      return;
+    }
+  }
   const b=e.target.closest('.c');
   if(b && !b.dataset.act){const k=b.dataset.k;
     if(b.dataset.t){S.v[k]=!S.v[k];b.classList.toggle('on',!!S.v[k]);if(k==='sensE'||k==='sensS')render()}
@@ -72,7 +83,7 @@ document.addEventListener('click',e=>{
     list.forEach(x=>{S.v[x.sk+'imp']=!allChecked});
     render();save();return;
   }
-  if(d.act==='cmpClear'){if(a.dataset.ok!=='1'){a.dataset.ok='1';a.textContent='Confirmer l’effacement';return}S.baseline=null;S.tab='gen';render();save()}
+  if(d.act==='cmpClear'){if(a.dataset.ok!=='1'){a.dataset.ok='1';a.textContent='Confirmer l’effacement';return}S.baseline=null;S.tab='home';render();save()}
   if(d.act==='expDecompte'){exportDecompte()}
   if(d.act==='goChif'){
     S.tab='chif';

@@ -193,20 +193,106 @@ function compareList(){
   }
   return out;
 }
+function edlProgress(){
+  const entries=typeof allTabEntries==='function'?allTabEntries():[];
+  // Exclure cli/cat du calcul de progression constat
+  const work=entries.filter(([id])=>id!=='cli'&&id!=='cat');
+  const total=work.length||1;
+  const done=work.filter(([id])=>tabDone(id)).length;
+  return {done,total,pct:Math.round(done*100/total)};
+}
+function homeBackBar(title){
+  return `<div class="home-back"><button type="button" class="btn sm" data-act="goHome" aria-label="Retour à l'accueil">← Accueil</button><strong>${esc(title||'')}</strong></div>`;
+}
+function renderHome(){
+  const prog=edlProgress();
+  const sens=S.v.sensS&&!S.v.sensE?'Sortie':(S.v.sensE&&!S.v.sensS?'Entrée':(S.v.sensE&&S.v.sensS?'Entrée / Sortie':'EDL'));
+  const client=(S.v.client||'').trim()||'Sans client';
+  const adr=(S.v.adr||'').trim();
+  const ville=(S.v.ville||'').trim();
+  const lieu=[adr,ville].filter(Boolean).join(', ')||'Adresse non renseignée';
+  const rdv=[S.v.date,S.v.heure].filter(Boolean).join(' · ')||'Date non renseignée';
+  const roomsDone=S.rooms.filter(r=>tabDone(r.id)).length;
+  const tile=(go,ico,title,sub,extraCls='')=>`<button type="button" class="home-tile ${extraCls}" data-act="goTab" data-tab="${go}"><span class="home-tile-ico">${ico}</span><strong>${esc(title)}</strong><span class="home-tile-sub">${esc(sub)}</span></button>`;
+  let h='';
+  h+=`<div class="home-hero">
+    <div class="home-hero-top"><span class="home-badge">${esc(sens)}</span><span class="home-pct">${prog.pct} %</span></div>
+    <h2 class="home-title">${esc(client)}</h2>
+    <div class="home-meta">${esc(lieu)}</div>
+    <div class="home-meta">${esc(rdv)}</div>
+    <div class="home-progress"><span style="width:${prog.pct}%"></span></div>
+    <div class="home-meta">${prog.done} / ${prog.total} sections terminées</div>
+    <button type="button" class="btn p home-cta" data-act="goTab" data-tab="gen">Continuer le constat</button>
+  </div>`;
+  h+=`<div class="home-actions">
+    <button type="button" class="btn" data-act="goHomeNew">＋ Nouveau</button>
+    <button type="button" class="btn" data-act="goTab" data-tab="lib">📂 Mes EDL</button>
+    <button type="button" class="btn" data-act="goTab" data-tab="cli">👥 Clients</button>
+  </div>`;
+  h+=`<div class="home-grid">
+    ${tile('cpt','⚡','Compteurs', (S.cp||[]).length+' relevé'+((S.cp||[]).length>1?'s':''))}
+    ${tile('equi','🔧','Équipements', tabDone('equi')?'Terminé':(tabStarted('equi')?'En cours':'À compléter'))}
+    ${tile('rooms','🏠','Pièces', roomsDone+'/'+S.rooms.length+' terminée'+(roomsDone>1?'s':''))}
+    ${tile('inv','📦','Inventaire', (S.iv||[]).length? (S.iv.length+' objet'+(S.iv.length>1?'s':'')) : 'Mobilier')}
+    ${tile('ann','🚪','Annexes', (S.an||[]).length? S.an.length+' annexe'+(S.an.length>1?'s':'') : '—')}
+    ${tile('cles','🔑','Clés', (typeof total==='function'?total():0)+' remise'+(total()>1?'s':''))}
+    ${isSortant()?tile('net','✨','Nettoyage', tabDone('net')?'Terminé':(S.v.net||'Sortie')):''}
+    ${S.baseline?tile('cmp','📊','Comparatif','Entrée → sortie'):''}
+    ${S.baseline?tile('chif','💶','Chiffrage', tabStarted('chif')?'En cours':'Sortie'):''}
+    ${tile('sig','✍️','Signatures', tabDone('sig')?'Terminées':'Finaliser')}
+    ${tile('cat','📖','Catalogue','Barèmes & postes')}
+  </div>`;
+  return h;
+}
+function renderRoomsHub(){
+  let h=homeBackBar('Pièces');
+  h+=`<div class="home-grid home-rooms">`;
+  S.rooms.forEach(r=>{
+    const done=tabDone(r.id), started=tabStarted(r.id);
+    const st=done?'Terminée':(started?'En cours':'À faire');
+    const cls=done?'is-done':(started?'is-started':'');
+    h+=`<button type="button" class="home-tile ${cls}" data-act="goTab" data-tab="${r.id}"><span class="home-tile-ico">${done?'✓':(started?'…':'○')}</span><strong>${esc(r.n||'Pièce')}</strong><span class="home-tile-sub">${esc(st)}</span></button>`;
+  });
+  h+=`</div>`;
+  h+=`<div class="act" style="margin-top:12px"><select id="nt" style="width:auto">${Object.entries(TPL).map(([k,v])=>`<option value="${k}">${esc(v.l)}</option>`).join('')}</select><button class="btn sm" data-act="add">Ajouter une pièce</button></div>`;
+  return h;
+}
 function tabs(){
-  const t=[['gen','Général'],['cli','Clients'],['lib','Mes EDL'],['cpt','Compteurs'],['equi','Équipements'],...S.rooms.map(r=>[r.id,r.n||'Pièce']),['inv','Inventaire'],['ann','Annexes'],['cles','Clés']];
+  const nav=$('#tabs');
+  if(!nav)return;
+  const hadFocus=nav.contains(document.activeElement);
+  // Accueil : pas de bandeau d'onglets (hub cartes)
+  if(S.tab==='home'){
+    nav.innerHTML='';
+    nav.hidden=true;
+    const app=$('#app');if(app)app.removeAttribute('aria-labelledby');
+    return;
+  }
+  nav.hidden=false;
+  // Bandeau compact : Accueil + contexte module
+  const t=[['home','Accueil'],['gen','Identité'],['cpt','Compteurs'],['equi','Équipements'],['rooms','Pièces'],['inv','Inventaire'],['ann','Annexes'],['cles','Clés']];
   if(isSortant())t.push(['net','Nettoyage']);
   if(S.baseline){t.push(['cmp','Comparatif']);t.push(['chif','Chiffrage']);}
   t.push(['sig','Signatures']);
-  t.push(['cat','Catalogue']);
-  const nav=$('#tabs'),hadFocus=nav.contains(document.activeElement);
+  // Si on est dans une pièce, garder rooms + nom pièce actif via classe
+  const room=S.rooms.find(r=>r.id===S.tab);
   nav.innerHTML=t.map(([k,l])=>{
-    let cls='tb'+(S.tab===k?' on':''),st='';
-    if(tabDone(k)){cls+=' done';st=' — terminé'}
-    else if(tabStarted(k)){cls+=' started';st=' — commencé'}
-    const on=S.tab===k;
-    return `<button role="tab" id="tab-${esc(k)}" class="${cls}" data-tab="${k}" aria-selected="${on}" aria-controls="app" tabindex="${on?0:-1}" aria-label="${esc(l+st)}">${esc(l)}</button>`;
+    let on=S.tab===k||(k==='rooms'&&!!room);
+    let cls='tb'+(on?' on':'');
+    if(k!=='home'&&k!=='rooms'){
+      if(tabDone(k))cls+=' done';
+      else if(tabStarted(k))cls+=' started';
+    }
+    if(k==='rooms'){
+      const rd=S.rooms.filter(r=>tabDone(r.id)).length;
+      if(rd===S.rooms.length&&S.rooms.length)cls+=' done';
+      else if(S.rooms.some(r=>tabStarted(r.id)||tabDone(r.id)))cls+=' started';
+    }
+    return `<button role="tab" id="tab-${esc(k)}" class="${cls}" data-tab="${k}" aria-selected="${on}" aria-controls="app" tabindex="${on?0:-1}">${esc(l)}</button>`;
   }).join('');
+  if(room){
+    nav.insertAdjacentHTML('beforeend', `<button role="tab" class="tb on room-tab" data-tab="${room.id}" aria-selected="true">${esc(room.n||'Pièce')}</button>`);
+  }
   if(hadFocus){const b=document.getElementById('tab-'+S.tab);if(b)b.focus()}
   const app=$('#app');if(app)app.setAttribute('aria-labelledby','tab-'+S.tab);
 }
