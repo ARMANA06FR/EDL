@@ -1,7 +1,11 @@
 /* EDL 06 IMMO — rendu des onglets */
 function render(){
   try{renderCore()}
-  catch(e){console.error(e);msg('Erreur d’affichage — touche « Nouveau » si le formulaire reste bloqué');}
+  catch(e){
+    console.error(e);
+    const detail=(e&&e.message)?String(e.message).slice(0,140):'erreur inconnue';
+    msg('Erreur d’affichage ('+detail+') — touche « Nouveau » si le formulaire reste bloqué');
+  }
 }
 function renderCore(){
   tabs();const a=$('#app'),T=S.tab;let h='';
@@ -153,6 +157,7 @@ function renderCore(){
   }
   else{
     const r=S.rooms.find(x=>x.id===T);if(!r){S.tab='gen';return render()}
+    if(!TPL[r.t]){console.error('Type de pièce inconnu',r.t);msg('Type de pièce inconnu : '+(r.t||'—'));S.tab='gen';return render()}
     h=`<label class="f">Nom de la pièce<input data-rn="${r.id}" value="${esc(r.n)}"></label>`;
     if(r.t==='balcon')h+=`<label class="f">Pièce associée${sel(r.id+'.assoc',S.rooms.filter(x=>x.id!==r.id).map(x=>x.n))}</label>`;
     h+=`<p class="lg">NV non vérifié · NF neuf · BE bon état · EU état d’usage · ME mauvais état · HS hors service ${isSortant()?'· 1 à changer/réparer · 2 à nettoyer':''}</p>`;
@@ -162,7 +167,7 @@ function renderCore(){
     if(r.t==='wc'){
       h+=wcCard(r.id);
       h+=sanItem('wcs'+r.id+'.','Lave-main',SC_LAV,'',r.id);
-      (S.san[r.id]||[]).forEach(eid=>{h+=sanItem('sn'+r.id+'.x'+eid+'.','Lave-main',SC_LAV,`<button class="mini d" data-act="delsan" data-r="${r.id}" data-id="${eid}" title="Retirer">×</button>`,r.id)});
+      const sanEx=Array.isArray(S.san&&S.san[r.id])?S.san[r.id]:[];sanEx.forEach(eid=>{h+=sanItem('sn'+r.id+'.x'+eid+'.','Lave-main',SC_LAV,`<button class="mini d" data-act="delsan" data-r="${r.id}" data-id="${eid}" title="Retirer">×</button>`,r.id)});
     }
     if(r.t==='sdb'||r.t==='wc')h+=`<div class="act"><input id="xn" placeholder="Nouvelle ligne (ex. Rosier, Store…)" style="flex:1"><button class="btn sm" data-act="addx" data-r="${r.id}">Ajouter une ligne</button></div>`;
     h+=photoBlock(r.id);
