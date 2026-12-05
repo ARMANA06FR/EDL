@@ -138,8 +138,6 @@ function defaultLibName(){
 }
 const doExportHtml=async(mode)=>{
   await prepHash();const doc=buildDoc({mode:mode||'full'}),name=docName('html',mode||'full');DOC_HASH=null;
-  try{const d=window.claude&&await claude.use('downloads');
-    if(d){await d.save({filename:name,data:doc});return}}catch(e){if(e&&e.code==='declined')return}
   const blob=new Blob([doc],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 };
@@ -266,7 +264,6 @@ const doExportJson=async()=>{
   const payload={v:S.v,rooms:S.rooms,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,ph:S.ph||{},phCap:S.phCap||{},san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif};
   const data=JSON.stringify(payload);
   const nPh=Object.values(payload.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
-  try{const d=window.claude&&await claude.use('downloads');if(d){await d.save({filename:name,data});markJsonExported();msg('JSON exporté'+(nPh?' ('+nPh+' photo(s))':''));return}}catch(e){}
   try{
     const blob=new Blob([data],{type:'application/json'});
     const a=document.createElement('a');

@@ -32,41 +32,110 @@ function storageHealth(){
 function openIdb(){
   return new Promise((resolve,reject)=>{
     try{
-      const req=indexedDB.open('edl06',1);
-      req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('ph'))db.createObjectStore('ph')};
+      const req=indexedDB.open('edl06',2);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        if(!db.objectStoreNames.contains('ph'))db.createObjectStore('ph');
+        if(!db.objectStoreNames.contains('pb'))db.createObjectStore('pb'); // 1 Blob JPEG par photo, clé = empreinte du contenu
+      };
       req.onsuccess=()=>resolve(req.result);
       req.onerror=()=>reject(req.error||new Error('IDB open'));
     }catch(e){reject(e)}
   });
 }
+/* Clé d'une photo = SHA-256 de son contenu (repli : identifiant aléatoire) ; mise en cache pour ne pas recalculer */
+const PH_KEYS=new Map();
+async function phKeyOf(d){
+  let k=PH_KEYS.get(d);if(k)return k;
+  try{
+    if(window.crypto&&crypto.subtle){
+      const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(d));
+      k='h'+[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+  }catch(e){}
+  if(!k)k='u'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  PH_KEYS.set(d,k);return k;
+}
+const phDataUrlToBlob=async d=>(await fetch(d)).blob();
+const phBlobToDataUrl=b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(b)});
+
+/* Lecture : format v3 (index + Blobs) ou ancien format v2 ({ph,phCap}) — renvoie toujours {ph:{pièce:[dataURL]},phCap} */
 async function idbGetPh(){
   try{
     const db=await openIdb();
-    return await new Promise((resolve,reject)=>{
-      const tx=db.transaction('ph','readonly');
-      const g=tx.objectStore('ph').get('current');
-      g.onsuccess=()=>{
-        const r=g.result;
-        // v1: photos object ; v2: {ph, phCap}
-        if(r&&r.ph&&typeof r.ph==='object')resolve(r);
-        else resolve(r); // plain photo map
-      };
-      g.onerror=()=>reject(g.error);
-    });
+    try{
+      const rec=await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['ph','pb'],'readonly');
+        const st=tx.objectStore('ph');
+        const g3=st.get('current3');
+        g3.onerror=()=>reject(g3.error);
+        g3.onsuccess=()=>{
+          const r3=g3.result;
+          if(r3&&r3._v===3&&isObj(r3.idx)){
+            const keys=new Set();Object.values(r3.idx).forEach(a=>(a||[]).forEach(k=>keys.add(k)));
+            const blobs={};let pending=keys.size;
+            if(!pending){resolve({v3:r3,blobs});return}
+            const pb=tx.objectStore('pb');
+            keys.forEach(k=>{const q=pb.get(k);q.onerror=()=>reject(q.error);q.onsuccess=()=>{blobs[k]=q.result;if(--pending===0)resolve({v3:r3,blobs})}});
+          }else{
+            const g=st.get('current');g.onerror=()=>reject(g.error);g.onsuccess=()=>resolve({v2:g.result});
+          }
+        };
+      });
+      if(rec.v3){
+        const urls={};let missing=0;
+        await Promise.all(Object.keys(rec.blobs).map(async k=>{
+          const b=rec.blobs[k];if(!b){missing++;return}
+          const d=await phBlobToDataUrl(b);urls[k]=d;PH_KEYS.set(d,k);
+        }));
+        const ph={};
+        Object.keys(rec.v3.idx).forEach(rid=>{ph[rid]=(rec.v3.idx[rid]||[]).map(k=>urls[k]).filter(Boolean)});
+        if(missing)console.warn('IDB : '+missing+' photo(s) introuvable(s)');
+        return {ph,phCap:rec.v3.phCap||{},_v:2,_src:'v3'};
+      }
+      const r=rec.v2;
+      if(r&&r.ph&&typeof r.ph==='object')return Object.assign({},r,{_src:'v2'});
+      return r?{ph:r,phCap:{},_v:2,_src:'v2'}:r; // tout premier format : simple carte de photos
+    }finally{db.close()}
   }catch(e){console.warn('IDB get',e);return null}
 }
-async function idbPutPh(ph){
+/* Écriture incrémentale : seules les photos nouvelles sont écrites, les photos supprimées sont purgées.
+   Les écritures sont mises en file : une écriture en attente prend toujours l'état le plus récent. */
+let _phChain=Promise.resolve(),_phQueued=false;
+function idbPutPh(){
+  if(_phQueued)return _phChain;
+  _phQueued=true;
+  _phChain=_phChain.catch(()=>{}).then(()=>{_phQueued=false;return idbPutPhNow()}).catch(e=>{console.warn('IDB put',e);return false});
+  return _phChain;
+}
+async function idbPutPhNow(){
+  const ph=S.ph||{},caps=S.phCap||{};
+  const idx={},need=new Map();
+  for(const rid of Object.keys(ph)){
+    const arr=ph[rid];if(!Array.isArray(arr))continue;
+    idx[rid]=[];
+    for(const d of arr){if(typeof d!=='string')continue;const k=await phKeyOf(d);idx[rid].push(k);need.set(k,d)}
+  }
+  const db=await openIdb();
   try{
-    const db=await openIdb();
+    const have=await new Promise((resolve,reject)=>{
+      const tx=db.transaction('pb','readonly');const r=tx.objectStore('pb').getAllKeys();
+      r.onsuccess=()=>resolve(new Set(r.result));r.onerror=()=>reject(r.error);
+    });
+    const blobs=[];
+    for(const [k,d] of need)if(!have.has(k))blobs.push([k,await phDataUrlToBlob(d)]);
     await new Promise((resolve,reject)=>{
-      const tx=db.transaction('ph','readwrite');
+      const tx=db.transaction(['ph','pb'],'readwrite');
+      const pb=tx.objectStore('pb');
+      blobs.forEach(([k,b])=>pb.put(b,k));
+      have.forEach(k=>{if(!need.has(k))pb.delete(k)});
+      tx.objectStore('ph').put({idx,phCap:caps,_v:3,t:Date.now()},'current3');
       tx.oncomplete=()=>resolve();
       tx.onerror=()=>reject(tx.error);
-      // Stocke photos + légendes ensemble
-      tx.objectStore('ph').put({ph:ph||{},phCap:S.phCap||{},_v:2},'current');
+      tx.onabort=()=>reject(tx.error||new Error('IDB abort'));
     });
     return true;
-  }catch(e){console.warn('IDB put',e);return false}
+  }finally{db.close()}
 }
 
 function loadLS(){
@@ -106,6 +175,7 @@ function loadLS(){
     const nNew=phCount(ph),nOld=phCount(S.ph);
     if(nNew>=nOld){
       S.ph=ph;
+      if(val._src==='v2'&&nNew>0)setTimeout(()=>idbPutPh(),1500); // migration vers le format 1 Blob / photo
       if(isObj(caps)&&Object.keys(caps).length){
         // Fusionne légendes IDB (ne pas effacer celles déjà en localStorage)
         S.phCap=S.phCap||{};
@@ -144,7 +214,7 @@ function msg(text,type,ms){
 function save(){try{localStorage.setItem('edl1',JSON.stringify({v:S.v,rooms:S.rooms,tab:S.tab,cp:S.cp,x:S.x,iv:S.iv,an:S.an,kl:S.kl,san:S.san,locE:S.locE,locS:S.locS,baseline:S.baseline,chif:S.chif,phCap:S.phCap||{}}))}catch(e){msg('Sauvegarde impossible — exportez le JSON tout de suite','err')}}
 function savePh(){
   // 1) IndexedDB (prioritaire, grande capacité)
-  idbPutPh(S.ph||{}).then(ok=>{
+  idbPutPh().then(ok=>{
     if(!ok)msg('Attention : enregistrement photos fragile — exportez le JSON');
   });
   // 2) localStorage uniquement si volume raisonnable

@@ -1,5 +1,5 @@
 /* EDL 06 IMMO — service worker (cache hors-ligne) */
-const CACHE = 'edl-v15';
+const CACHE = 'edl-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,18 @@ const ASSETS = [
   './js/config.js',
   './js/chiffrage.js',
   './js/storage.js',
+  './js/state.js',
+  './js/library.js',
+  './js/clients.js',
+  './js/shell.js',
+  './js/forms.js',
+  './js/views.js',
+  './js/photos.js',
+  './js/render.js',
+  './js/events.js',
+  './js/importer.js',
+  './js/prefill.js',
+  './js/proof.js',
   './js/export.js',
   './js/a11y.js',
   './icon-192.png',
@@ -23,7 +35,10 @@ const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      // Un fichier manquant (404) ne doit pas empêcher l'installation de toute l'appli
+      .then(c => Promise.all(ASSETS.map(u => c.add(u).catch(err => console.warn('SW : non mis en cache', u, err)))))
+      .then(() => self.skipWaiting())
   );
 });
 

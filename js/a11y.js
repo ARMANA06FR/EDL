@@ -77,18 +77,6 @@ function a11yEnhance(root){
     e.preventDefault();list[i].focus();
   });
   a11yEnhance();
-  // Annonce le changement d'onglet aux lecteurs d'écran
-  const appEl=$('#app');
-  if(appEl){
-    let lastTab='';
-    new MutationObserver(()=>{
-      try{
-        const on=[...document.querySelectorAll('#tabs [role=tab]')].find(b=>b.getAttribute('aria-selected')==='true');
-        const name=on?(on.textContent||'').trim():'';
-        if(name&&name!==lastTab){lastTab=name;/* le live region toast n'est pas nécessaire à chaque tab */}
-      }catch(e){}
-    }).observe(appEl,{childList:true,subtree:false});
-  }
   const mb=$('#menuBtn'),md=$('#menuDrop');
   if(mb&&md){
     mb.setAttribute('aria-haspopup','true');mb.setAttribute('aria-expanded','false');mb.setAttribute('aria-controls','menuDrop');
