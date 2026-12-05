@@ -176,6 +176,17 @@ function compareList(){
     ['equi.inc.','Incendie','incObs'],
     ['equi.net.','Internet','netObs']
   ].forEach(([prefix,label,obs])=>add('Équipements',label,prefix+'s',obs,prefix));
+  // Certificats d'entretien / ramonage : « Non présenté » en sortie → dégradation
+  [
+    ['chfEntretien','Chauffage — certificat d’entretien'],
+    ['chfRamonage','Chauffage — certificat de ramonage'],
+    ['ecsEntretien','ECS — certificat d’entretien']
+  ].forEach(([key,label])=>{
+    const s2=S.v[key];
+    if(s2!=='Non présenté')return;
+    const s1=bv[key]||'—';
+    out.push({roomLabel:'Équipements',name:label,sk:key,obsKey:null,s1,s2,status:'deg',flag1:false,flag2:false,trch1:0,trch2:0,trchDiff:0,flagBase:null});
+  });
   // Nettoyage général
   if(S.v.net==='Moyen'||S.v.net==='Médiocre'){
     out.push({roomLabel:'Nettoyage général',name:'État du nettoyage à la sortie',sk:'netg_flag',obsKey:'netgb',s1:'—',s2:S.v.net,status:'deg',flag1:false,flag2:false,trch1:0,trch2:0,trchDiff:0,flagBase:null});
