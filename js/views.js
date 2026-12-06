@@ -256,6 +256,7 @@ function renderHome(){
 
   h+=`<div class="home-actions">
     <button type="button" class="btn" data-act="goHomeNew">＋ Nouveau</button>
+    <button type="button" class="btn p" data-act="voiceOpen">🎤 Visite à l’oral</button>
     <button type="button" class="btn" data-act="goTab" data-tab="lib">📂 Mes EDL</button>
     <button type="button" class="btn" data-act="goTab" data-tab="cli">👥 Clients</button>
     <button type="button" class="btn" data-act="goTab" data-tab="cat">📖 Catalogue</button>
