@@ -166,7 +166,6 @@ function renderCore(){
     }
     h+=blk('sgP','Propriétaire',S.v.client||'','clientrep');
     h+=blk('sgX','Expert EDL 06 IMMO',S.v.sgXn||'ARMANA Frédéric','');
-    h+=proofCard();
     h+=`<div class="act done-act"><button class="btn ${S.v['sig.done']?'p':''} sm done-btn" data-act="donebtn" data-r="sig">${S.v['sig.done']?'✓ Section terminée':'Marquer comme terminée'}</button></div>`;
   }
   else{

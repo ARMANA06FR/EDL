@@ -69,11 +69,9 @@ document.addEventListener('click',e=>{
     savePh();save();
     showUndoPh('Photo supprimée ('+phStats().label+')');
   }
-  if(d.act==='exportPh'){exportPhotosFor(d.r);return}
+  if(d.act==='exportAllPh'){exportAllPhotos();return}
   if(d.act==='saveph'){const list=S.ph[d.r]||[];const data=list[+d.i];if(data)savePhotoToDevice(data,'EDL_'+(S.v.rdv||'')+'_'+(d.r)+'_'+(+d.i+1)+'.jpg');return}
   if(d.act==='clr'){delete S.v[d.k];delete S.v[d.k+'ts'];save();sigInit()}
-  if(d.act==='proofMail'){proofSend();return}
-  if(d.act==='proofCopy'){proofCopy();return}
   if(d.act==='lock'){if(!S.v[d.k]){msg('Signe d’abord avant de valider','warn');return}S.v[d.k+'lock']=true;S.v[d.k+'ts']=new Date().toISOString();if(d.k==='sgX'){const now=new Date();S.v.heurefin=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')}save();render()}
   if(d.act==='unlock'){delete S.v[d.k+'lock'];delete S.v[d.k+'ts'];save();render()}
   if(d.act==='cmpToggle'){cmpShowAll=!cmpShowAll;render()}

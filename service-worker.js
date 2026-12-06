@@ -21,7 +21,6 @@ const ASSETS = [
   './js/events.js',
   './js/importer.js',
   './js/prefill.js',
-  './js/proof.js',
   './js/export.js',
   './js/a11y.js',
   './icon-192.png',
@@ -29,9 +28,13 @@ const ASSETS = [
   './icon-192-maskable.png',
   './icon-512-maskable.png',
   './apple-touch-icon.png',
+  './fonts/barlow-400.woff',
+  './fonts/barlow-500.woff',
+  './fonts/barlow-600.woff',
+  './fonts/barlow-condensed-600.woff',
   './logo-edl06.png'
 ];
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+const FONT_HOSTS = []; // polices désormais hébergées dans fonts/ (plus de Google Fonts)
 
 self.addEventListener('install', event => {
   event.waitUntil(

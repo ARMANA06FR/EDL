@@ -23,17 +23,17 @@ function refreshPhBlock(r){
   const stEl=document.getElementById('ph-stats-'+r);if(stEl)stEl.textContent=phStats().label;
   syncPhActions(el,r);
 }
-/* Après ajout/suppression : le bouton « Exporter les photos » et le message « Aucune photo » suivent l'état réel sans changer d'onglet */
+/* Après ajout/suppression : le bouton « Toutes les photos (ZIP) » et le message « Aucune photo » suivent l'état réel sans changer d'onglet */
 function syncPhActions(el,r){
   try{
     const box=el&&el.parentElement;if(!box)return;
-    const n=(S.ph[r]||[]).length;
+    const n=(S.ph[r]||[]).length,tot=phCount(S.ph);
     const hint=box.querySelector('.empty-hint'),acts=box.querySelector('.ph-actions');
     if(n>0&&hint)hint.remove();
     if(acts){
-      const btn=acts.querySelector('[data-act=exportPh]');
-      if(n>0&&!btn){const b=document.createElement('button');b.type='button';b.className='btn sm';b.dataset.act='exportPh';b.dataset.r=r;b.textContent='Exporter les photos';acts.appendChild(b)}
-      if(n===0&&btn)btn.remove();
+      const btn=acts.querySelector('[data-act=exportAllPh]');
+      if(tot>0&&!btn){const b=document.createElement('button');b.type='button';b.className='btn sm';b.dataset.act='exportAllPh';b.textContent='Toutes les photos (ZIP)';acts.appendChild(b)}
+      if(tot===0&&btn)btn.remove();
     }
   }catch(e){}
 }
@@ -116,6 +116,8 @@ function phFigsHtml(id){
   }).join('')+'</div>';
 }
 /** ZIP non compressé (suffisant pour JPEG déjà compressés) — export multi-photos mobile */
+const _crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=_crcT[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
 function zipStoreFiles(files){
   // files: [{name, u8:Uint8Array}]
   const enc=new TextEncoder();
@@ -127,16 +129,17 @@ function zipStoreFiles(files){
   const concat=arrs=>{const n=arrs.reduce((s,a)=>s+a.length,0);const out=new Uint8Array(n);let o=0;arrs.forEach(a=>{out.set(a,o);o+=a.length});return out};
   files.forEach(f=>{
     const name=enc.encode(f.name);
-    const data=f.u8;
+    const data=f.u8,crc=crc32(data);
+    // bit 11 (0x0800) = noms de fichiers en UTF-8 (accents)
     const local=concat([
-      u32(0x04034b50),u16(20),u16(0),u16(0),u16(0),u16(0),
-      u32(0),u32(data.length),u32(data.length),u16(name.length),u16(0),
+      u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),
+      u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),
       name,data
     ]);
     parts.push(local);
     central.push(concat([
-      u32(0x02014b50),u16(20),u16(20),u16(0),u16(0),u16(0),u16(0),
-      u32(0),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),
+      u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0x21),
+      u32(crc),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),
       u32(0),u32(offset),name
     ]));
     offset+=local.length;
@@ -153,65 +156,73 @@ async function dataUrlToU8(dataUrl){
   const buf=await res.arrayBuffer();
   return new Uint8Array(buf);
 }
-async function exportPhotosFor(id){
-  const list=S.ph[id]||[];
-  if(!list.length){msg('Aucune photo à exporter','warn');return}
-  const safe=(s)=>String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim();
-  const names=[];
-  const files=[];
-  for(let i=0;i<list.length;i++){
-    const cap=phCapGet(id,i);
-    const name='EDL_'+(S.v.rdv||'photo')+'_'+id+'_'+(i+1)+(cap?('_'+safe(cap).slice(0,30)):'')+'.jpg';
-    names.push(name);
-    try{
-      const file=await dataUrlToFile(list[i],name);
-      files.push(file);
-    }catch(e){console.warn(e)}
-  }
-  if(!files.length){msg('Export impossible','err');return}
-  // 1) Partage natif multi-fichiers (iOS / Android)
+/* Libellé lisible d'un groupe de photos (clé de S.ph) */
+function phGroupLabel(id){
+  if(id==='equi')return 'Équipements';
+  if(id==='cpt')return 'Compteurs';
+  const r=(S.rooms||[]).find(x=>x.id===id);
+  if(r)return (r.n||'').trim()||'Pièce';
+  if(/^iv/.test(id))return 'Inventaire';
+  return String(id);
+}
+/* Ordre : compteurs, équipements, pièces (dans l'ordre de l'EDL), inventaire, reste */
+function phGroupsOrdered(){
+  const keys=Object.keys(S.ph||{}).filter(k=>Array.isArray(S.ph[k])&&S.ph[k].length);
+  const rank=k=>k==='cpt'?0:k==='equi'?1:(S.rooms||[]).some(x=>x.id===k)?2:/^iv/.test(k)?3:4;
+  const roomIdx=k=>(S.rooms||[]).findIndex(x=>x.id===k);
+  return keys.sort((a,b)=>rank(a)-rank(b)||(rank(a)===2?roomIdx(a)-roomIdx(b):a.localeCompare(b)));
+}
+const _phSafe=s=>String(s||'').replace(/[\\/:*?"<>|\x00-\x1f]+/g,'_').replace(/\s+/g,' ').trim();
+let _phZipBusy=false;
+/** Toutes les photos de l'EDL dans un seul ZIP : un dossier par pièce, légende dans le nom du fichier */
+async function exportAllPhotos(){
+  if(_phZipBusy)return;
+  const groups=phGroupsOrdered();
+  const total=groups.reduce((n,k)=>n+S.ph[k].length,0);
+  if(!total){msg('Aucune photo à exporter','warn');return}
+  _phZipBusy=true;
   try{
-    if(navigator.canShare&&navigator.canShare({files})){
-      await navigator.share({files,title:'Photos EDL',text:files.length+' photo(s) état des lieux'});
-      msg(files.length+' photo(s) proposées — enregistre-les dans Photos / Fichiers');
-      return;
+    const used=new Set(),entries=[];let done=0,gi=0;
+    for(const id of groups){
+      gi++;
+      const lab=_phSafe(phGroupLabel(id))||'Photos';
+      const folder=String(gi).padStart(2,'0')+'_'+lab;
+      for(let i=0;i<S.ph[id].length;i++){
+        const cap=_phSafe(phCapGet(id,i)).slice(0,40);
+        let name=folder+'/'+lab+'_'+String(i+1).padStart(2,'0')+(cap?'_'+cap:'')+'.jpg';
+        while(used.has(name.toLowerCase()))name=name.replace(/\.jpg$/,'_bis.jpg');
+        used.add(name.toLowerCase());
+        try{entries.push({name,u8:await dataUrlToU8(S.ph[id][i])})}catch(e){console.warn('photo ignorée',name,e)}
+        done++;if(done%5===0||done===total)msg('Préparation du ZIP… '+done+'/'+total,'info',1500);
+        await new Promise(r=>setTimeout(r,0)); // laisse l'écran respirer
+      }
     }
-  }catch(e){if(e&&e.name==='AbortError')return;console.warn('share multi',e)}
-  // 2) ZIP unique (évite le blocage « une seule photo » sur mobile)
-  try{
-    const entries=[];
-    for(let i=0;i<list.length;i++){
-      entries.push({name:names[i],u8:await dataUrlToU8(list[i])});
-    }
-    const zip=zipStoreFiles(entries);
-    const blob=new Blob([zip],{type:'application/zip'});
-    const zipName='EDL_'+(S.v.rdv||'photos')+'_'+id+'.zip';
-    // Essayer share du zip
-    try{
+    if(!entries.length){msg('Export impossible','err');return}
+    const blob=new Blob([zipStoreFiles(entries)],{type:'application/zip'});
+    const base=_phSafe([S.v.adr,S.v.date].filter(Boolean).join(' '))||'etat-des-lieux';
+    const zipName='Photos_EDL_'+base.replace(/\s+/g,'_').slice(0,60)+'.zip';
+    const sizeLab=fmtBytes(blob.size);
+    // iOS : les téléchargements de fichiers « blob » sont bloqués en appli installée → feuille de partage
+    const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const share=async()=>{
       const zfile=new File([blob],zipName,{type:'application/zip'});
       if(navigator.canShare&&navigator.canShare({files:[zfile]})){
-        await navigator.share({files:[zfile],title:'Photos EDL',text:list.length+' photos (ZIP)'});
-        msg('ZIP téléchargé — '+list.length+' photos');
-        return;
+        await navigator.share({files:[zfile],title:'Photos EDL',text:entries.length+' photos (ZIP)'});
+        return true;
       }
-    }catch(e){if(e&&e.name==='AbortError')return}
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);a.download=zipName;
-    document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-    msg('ZIP téléchargé ('+list.length+' photos)');
-    return;
-  }catch(e){console.warn('zip',e)}
-  // 3) Secours : téléchargements séquentiels
-  for(let i=0;i<list.length;i++){
+      return false;
+    };
+    const download=()=>{
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=zipName;
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    };
     try{
-      const a=document.createElement('a');
-      a.href=list[i];a.download=names[i];
-      document.body.appendChild(a);a.click();a.remove();
-      await new Promise(r=>setTimeout(r,600));
-    }catch(e){}
-  }
-  msg(list.length+' photo(s) téléchargée(s)');
+      if(ios&&await share()){msg('ZIP prêt — '+entries.length+' photos ('+sizeLab+')','ok');return}
+    }catch(e){if(e&&e.name==='AbortError')return;console.warn('share zip',e)}
+    download();
+    msg('ZIP téléchargé — '+entries.length+' photos ('+sizeLab+')','ok',4500);
+  }catch(e){console.warn('export photos',e);msg('Export des photos impossible','err')}
+  finally{_phZipBusy=false}
 }
 async function savePhotoToDevice(dataUrl,filename){
   filename=filename||('EDL_photo_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.jpg');
@@ -230,3 +241,5 @@ async function savePhotoToDevice(dataUrl,filename){
     msg('Photo téléchargée — regarde dans Téléchargements / Galerie');
   }catch(e2){msg('Enregistrement impossible sur cet appareil','err')}
 }
+
+{const b=document.getElementById('expph');if(b)b.onclick=()=>exportAllPhotos()}

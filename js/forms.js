@@ -205,7 +205,7 @@ const photoBlock=(id,title)=>{
   const localLab=localN?(localN+' photo'+(localN>1?'s':'')+(st.n>localN?' · total EDL : '+st.label:'')):(st.n?'Total EDL : '+st.label:'');
   const warn=storageHealth();
   const warnHtml=warn.level==='hard'?`<p class="lg" style="color:var(--hst);font-weight:600">${esc(warn.msg)}</p>`:(warn.level==='warn'?`<p class="lg" style="color:var(--eu)">${esc(warn.msg)}</p>`:'');
-  const exportBtn=localN?`<button type="button" class="btn sm" data-act="exportPh" data-r="${id}">Exporter les photos</button>`:'';
+  const exportBtn=st.n?`<button type="button" class="btn sm" data-act="exportAllPh">Toutes les photos (ZIP)</button>`:'';
   const empty=localN?'':`<p class="empty-hint">Aucune photo pour le moment. Utilise l’appareil photo ou la galerie — tu pourras ajouter une légende sous chaque cliché.</p>`;
   return `<h3>${title||'Photos'}</h3><div class="ph" id="phs">${phView(id)}</div>${empty}<p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc(localLab)}</p>${warnHtml}<div class="act ph-actions"><label class="btn sm">Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label>${exportBtn}</div>`;
 };

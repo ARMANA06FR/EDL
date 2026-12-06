@@ -1,3 +1,8 @@
+/* Polices hébergées dans l'appli (fonts/) : plus aucune dépendance à Google, fonctionne dès le 1er lancement hors-ligne */
+@font-face{font-family:Barlow;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-400.woff) format('woff')}
+@font-face{font-family:Barlow;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-500.woff) format('woff')}
+@font-face{font-family:Barlow;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-600.woff) format('woff')}
+@font-face{font-family:'Barlow Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-600.woff) format('woff')}
 /* EDL 06 IMMO — feuille de style de l'appli */
 :root{--bg:#f4f6f6;--card:#fff;--ink:#17252d;--mut:#5d6d76;--line:#d5dde0;--acc:#0e6d8c;--accf:#fff;--nv:#6a767e;--nf:#2a78c9;--be:#2b8352;--eu:#966d0b;--me:#bc5717;--hs:#c62f3b;--hst:#c62f3b;--tap:44px;--tap2:40px;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -188,7 +193,6 @@ a:focus-visible,.skip-link:focus{outline:2px solid var(--acc);outline-offset:2px
 /* États vides plus lisibles */
 .empty-hint{padding:14px;border:1px dashed var(--line);border-radius:10px;background:var(--card);color:var(--mut);font-size:14px;margin:8px 0}
 
-.proof-hash{font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;background:var(--line);color:var(--ink);padding:6px 8px;border-radius:8px;margin-top:6px;user-select:all}
 
 
 /* ===== Accueil hub cartes (prop. C) ===== */
