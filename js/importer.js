@@ -104,6 +104,7 @@ function applyImport(j,mode,keepStates){
       // Compteurs : garder n°/emplacement, vider index et état
       (S.cp||[]).forEach(c=>{const k='cp'+c.id;delete S.v[k+'a'];delete S.v[k+'b'];delete S.v[k+'svc'];delete S.v[k+'obs']});
     }
+    if(mode){delete S.v._libId;delete S.v._libName}else{delete S.v._libId}
     S.tab='home';
     try{save()}catch(e){console.warn(e)}
     try{savePh()}catch(e){console.warn(e)}
@@ -138,11 +139,13 @@ async function exportDecompte(){
   const blob=new Blob([doc],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 }
-$('#imp').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{pendingImport=JSON.parse(await f.text())}catch(x){msg('Fichier illisible');e.target.value='';return}
-  showModal(`<h3 class="strong">Que veux-tu faire de ce fichier ?</h3>
-    <p class="lg">Choisis selon l’usage de cet EDL.</p>
+/* Choix de l'usage d'un EDL importé : menu ☰ Importer, « Ouvrir » dans Mes EDL, import depuis le Cloud.
+   Mêmes options et mêmes règles (applyImport) partout. src = {id,name} quand l'EDL vient de Mes EDL / du Cloud. */
+let pendingImportSrc=null;
+function showImportChoices(){
+  const src=pendingImportSrc;
+  showModal(`<h3 class="strong">Que veux-tu faire de ${src?'cet EDL':'ce fichier'} ?</h3>
+    <p class="lg">${src&&src.name?'<b>'+esc(src.name)+'</b><br>':''}Choisis selon l’usage de cet EDL.</p>
     <div class="act" style="flex-direction:column;align-items:stretch">
       <button class="btn p sm" data-act="impSortie">Préparer la sortie<br><span style="font-weight:400;font-size:12px">Locataire entrant → sortant, photos et signatures effacées, N° RDV/date/heure vidés</span></button>
       <button class="btn p sm" data-act="impEntreeKeep">Préparer l’entrée — conserver les états<br><span style="font-weight:400;font-size:12px">Conserve le bien, le client, les états et observations des pièces ; efface locataires, photos et signatures</span></button>
@@ -150,6 +153,33 @@ $('#imp').onchange=async e=>{
       <button class="btn sm" data-act="impAsis">Modifier cet EDL tel quel<br><span style="font-weight:400;font-size:12px">Rien n’est modifié, y compris photos et signatures</span></button>
       <button class="btn d sm" data-act="impCancel">Annuler</button>
     </div>`);
+}
+function openImportChoices(snap,src,guard){
+  const go=()=>{pendingImport=snap;pendingImportSrc=src||null;showImportChoices()};
+  if(guard){
+    // L'EDL en cours serait remplacé : on prévient s'il n'est ni dans « Mes EDL » ni exporté en JSON
+    let unsaved=false;
+    try{unsaved=hasUnexportedWork()&&localStorage.getItem('edl1libsig')!==edlSig()}catch(err){}
+    if(unsaved&&typeof remindJson==='function'){remindJson(go,'Continuer l’import');return}
+  }
+  go();
+}
+function runImport(mode,keepStates){
+  const j=pendingImport,src=pendingImportSrc;
+  pendingImport=null;pendingImportSrc=null;hideModal();
+  applyImport(j,mode,keepStates);
+  // « Tel quel » depuis Mes EDL / le Cloud : on reste rattaché à l'entrée d'origine (Mettre à jour, Envoyer au cloud)
+  if(!mode&&src&&src.id&&isObj(S.v)){
+    S.v._libId=src.id;S.v._libName=src.name||'';
+    try{localStorage.setItem('edl1libsig',edlSig())}catch(err){}
+    try{save()}catch(err){}
+  }
+}
+$('#imp').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{pendingImport=JSON.parse(await f.text())}catch(x){msg('Fichier illisible');e.target.value='';return}
+  pendingImportSrc=null;
+  showImportChoices();
   e.target.value='';
 };
 $('#qb').innerHTML=QB.map(x=>`<button>${esc(x)}</button>`).join('');

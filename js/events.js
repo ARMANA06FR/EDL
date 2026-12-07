@@ -158,11 +158,11 @@ document.addEventListener('click',e=>{
   if(d.act==='copy'){const val=S.v[d.src]||'';if(!val)return;
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(val).then(()=>msg('Copié')).catch(()=>msg('Copie impossible'));
     else msg('Copie non disponible sur ce navigateur')}
-  if(d.act==='impCancel'){pendingImport=null;hideModal()}
-  if(d.act==='impAsis'){applyImport(pendingImport,null);pendingImport=null;hideModal()}
-  if(d.act==='impSortie'){applyImport(pendingImport,'sortie');pendingImport=null;hideModal()}
-  if(d.act==='impEntreeKeep'){applyImport(pendingImport,'entree',true);pendingImport=null;hideModal()}
-  if(d.act==='impEntreeClear'){applyImport(pendingImport,'entree',false);pendingImport=null;hideModal()}
+  if(d.act==='impCancel'){pendingImport=null;pendingImportSrc=null;hideModal()}
+  if(d.act==='impAsis'){runImport(null)}
+  if(d.act==='impSortie'){runImport('sortie')}
+  if(d.act==='impEntreeKeep'){runImport('entree',true)}
+  if(d.act==='impEntreeClear'){runImport('entree',false)}
   if(d.act==='modalcancel'){window._modalOk=null;hideModal();return}
   if(d.act==='pdfFull'){hideModal();const fn=window._pdfExportFn||doExportPdf;window._pdfExportFn=null;fn('full');return}
   if(d.act==='pdfLight'){hideModal();const fn=window._pdfExportFn||doExportPdf;window._pdfExportFn=null;fn('light');return}
@@ -202,25 +202,17 @@ document.addEventListener('click',e=>{
   if(d.act==='libLoad'){
     const e=EDL_LIB.find(x=>x.id===d.id);
     if(!e||!e.data){msg('Sauvegarde introuvable');return}
-    const openIt=()=>(async()=>{
-      let snap=e.data;
+    (async()=>{
+      let snap=deepClone(e.data);
       if(e.phIdb){
         let r=null;
         try{r=await libPhGet(e.id)}catch(err){console.warn(err)}
         if(!r&&e.phN)msg('Photos de cette sauvegarde introuvables sur l’appareil','warn');
-        snap=Object.assign({},e.data,{ph:r&&r.ph||{},phCap:r&&r.phCap||{}});
+        snap=Object.assign(snap,{ph:r&&r.ph||{},phCap:r&&r.phCap||{}});
       }
-      if(!applySnapshot(snap)){msg('Sauvegarde illisible');return}
-      S.v._libName=e.name||'';
-      S.v._libId=e.id;
-      try{localStorage.setItem('edl1libsig',edlSig())}catch(err){}
-      msg('EDL ouvert : '+(e.name||''));
-      render();
+      // mêmes options que ☰ Importer (sortie / entrée / tel quel)
+      openImportChoices(snap,{id:e.id,name:e.name},true);
     })();
-    // L'EDL en cours serait remplacé : on prévient s'il n'est ni dans « Mes EDL » ni exporté en JSON
-    let unsaved=false;
-    try{unsaved=hasUnexportedWork()&&localStorage.getItem('edl1libsig')!==edlSig()}catch(err){}
-    if(unsaved&&typeof remindJson==='function')remindJson(openIt,'Ouvrir quand même');else openIt();
     return;
   }
   if(d.act==='libUpdate'){
@@ -324,10 +316,8 @@ document.addEventListener('change',async e=>{
     const f=t.files&&t.files[0];if(!f)return;
     try{
       const j=JSON.parse(await f.text());
-      if(!applySnapshot(j)){msg('Fichier invalide','err');t.value='';return}
-      const nPh=Object.values(S.ph||{}).reduce((n,a)=>n+(Array.isArray(a)?a.length:0),0);
-      msg('EDL ouvert depuis '+f.name+(nPh?' — '+nPh+' photo(s)':''));
-      render();
+      if(!isObj(j)||!isObj(j.v)){msg('Fichier invalide : ce n’est pas un EDL exporté par cette app','err');t.value='';return}
+      openImportChoices(j,null,true);
     }catch(err){console.error(err);msg('Fichier illisible')}
     t.value='';
     return;

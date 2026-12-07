@@ -219,16 +219,11 @@ async function cloudImport(id){
     const i=EDL_LIB.findIndex(x=>x.id===id);
     if(i>=0)EDL_LIB[i]=entry;else EDL_LIB.unshift(entry);
     saveLib();
-    const openIt=()=>{
-      if(!applySnapshot(Object.assign({},data,{ph,phCap}))){msg('EDL illisible','err');return}
-      S.v._libName=entry.name;S.v._libId=id;
-      try{localStorage.setItem('edl1libsig',edlSig())}catch(e){}
-      S.tab='home';save();render();
-      msg('EDL importé : '+entry.name+(row&&row.phN&&!n?' (photos purgées du cloud)':phLost?' (photos introuvables)':''),phLost?'warn':'ok',4500);
-    };
-    let unsaved=false;
-    try{unsaved=hasUnexportedWork()&&localStorage.getItem('edl1libsig')!==edlSig()}catch(e){}
-    if(unsaved&&typeof remindJson==='function'){msg('');remindJson(openIt,'Ouvrir quand même')}else openIt();
+    msg('');
+    if(row&&row.phN&&!n)msg('Photos purgées du cloud : cet EDL s’ouvrira sans photos','warn',4500);
+    else if(phLost)msg('Photos introuvables dans le cloud','warn',4500);
+    // mêmes options que ☰ Importer (sortie / entrée / tel quel)
+    openImportChoices(Object.assign(deepClone(data),{ph,phCap}),{id,name:entry.name},true);
   }catch(e){msg(e.network?'Hors ligne : import impossible':e.message,'err')}
   finally{CL.busy.delete(id);cloudPaintResults()}
 }
