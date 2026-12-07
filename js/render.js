@@ -87,6 +87,7 @@ function renderCore(){
   }
   else if(T==='cli')h=renderClients();
   else if(T==='lib')h=renderLib();
+  else if(T==='cloud')h=renderCloud();
   else if(T==='cpt')h=`<h2>Compteurs</h2>${meters()}${photoBlock('cpt')}<div class="act"><button class="btn ${S.v['cpt.done']?'p':''} sm" data-act="donebtn" data-r="cpt">${S.v['cpt.done']?'✓ Section terminée':'Marquer comme terminée'}</button></div>`;
   else if(T==='equi')h=renderEqui();
   else if(T==='ann')h=`<h2>Annexes</h2>${dynList(S.an,'an',(k,o)=>`<div class="g">${['Cave','Garage','Grenier'].includes(o.n)?`<label class="f">N°<input data-k="${k}num" value="${esc(S.v[k+'num']||'')}"></label>`:''}<label class="f">Porte${sel(k+'p',SS)}</label><label class="f">Serrure${sel(k+'s',SS)}</label><label class="f">m³ à vider<input data-k="${k}m" value="${esc(S.v[k+'m']||'')}"></label></div>${sortieFlags(k)}${ob(k)}`)}${photoBlock('ann')}<div class="act"><button class="btn ${S.v['ann.done']?'p':''} sm" data-act="donebtn" data-r="ann">${S.v['ann.done']?'✓ Section terminée':'Marquer comme terminée'}</button></div>`;
@@ -189,11 +190,12 @@ function renderCore(){
   }
   if(T!=='home'&&T!=='rooms'&&typeof homeBackBar==='function'){
     const room=S.rooms.find(r=>r.id===T);
-    const titles={gen:'Identité & RDV',cli:'Clients',lib:'Mes EDL',cpt:'Compteurs',equi:'Équipements',inv:'Inventaire',ann:'Annexes',cles:'Clés',net:'Nettoyage',cmp:'Comparatif',chif:'Chiffrage',sig:'Signatures',cat:'Catalogue'};
+    const titles={gen:'Identité & RDV',cli:'Clients',lib:'Mes EDL',cloud:'Cloud',cpt:'Compteurs',equi:'Équipements',inv:'Inventaire',ann:'Annexes',cles:'Clés',net:'Nettoyage',cmp:'Comparatif',chif:'Chiffrage',sig:'Signatures',cat:'Catalogue'};
     const title=room?(room.n||'Pièce'):(titles[T]||'');
     h=homeBackBar(title)+h;
   }
   a.innerHTML=h;
   a.querySelectorAll('textarea.ob').forEach(grow);
   if(T==='sig')sigInit();
+  if(T==='cloud'&&typeof cloudOnShow==='function')cloudOnShow();
 }

@@ -240,28 +240,6 @@ document.addEventListener('click',e=>{
     try{saveLib()}catch(e){}
     render();return;
   }
-  if(d.act==='libShareCloud'){shareJsonToCloud();return}
-  if(d.act==='libCloudLink'){ensureCloudDir(true).then(()=>render());return}
-  if(d.act==='libCloudSync'){syncToCloudFolder();return}
-  if(d.act==='libCloudList'){
-    listCloudFiles().then(files=>{
-      const box=$('#cloudList');
-      if(!box)return;
-      if(!files.length){box.innerHTML='<p class="lg">Aucun fichier .json dans ce dossier.</p>';return}
-      box.innerHTML='<div class="act" style="flex-direction:column;align-items:stretch">'+files.slice(0,40).map((f,i)=>
-        `<button class="btn sm" data-act="libCloudOpen" data-i="${i}">${esc(f.name)}</button>`
-      ).join('')+'</div>';
-      box._cloudFiles=files;
-    });
-    return;
-  }
-  if(d.act==='libCloudOpen'){
-    const box=$('#cloudList');
-    const files=box&&box._cloudFiles;
-    const f=files&&files[+d.i];
-    if(!f){msg('Fichier introuvable');return}
-    importFromCloudFile(f.handle);return;
-  }
   if(d.act==='gotoCli'){S.tab='cli';render();return}
 });
 function onIn(e){
