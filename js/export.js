@@ -197,7 +197,7 @@ function choosePdfModeThen(exportFn){
 }
 const doExportPdf=async(mode)=>{await openPrintPdf(mode)};
 
-$('#exp').onclick=()=>confirmIfIncomplete('exporter en PDF',()=>choosePdfModeThen(doExportPdf));
+$('#exp').onclick=()=>confirmIfIncomplete('exporter en PDF',()=>doExportPdf('full'));
 $('#exphtml').onclick=()=>confirmIfIncomplete('exporter en HTML',doExportHtml);
 /* ---- Horodatage et empreinte numérique (SHA-256) ---- */
 let DOC_HASH=null;
