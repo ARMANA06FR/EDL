@@ -96,8 +96,7 @@ document.addEventListener('click',e=>{
   if(d.act==='chifCheckAllDeg'){
     compareList().filter(x=>x.status==='deg').forEach(x=>{S.v[x.sk+'imp']=true});
     save();
-    msg('Dégradations cochées imputables — génère le chiffrage');
-    render();
+    chifAutoFill();
     return
   }
   if(d.act==='chifAuto'){chifAutoFill();return}
@@ -105,10 +104,9 @@ document.addEventListener('click',e=>{
   if(d.act==='chifClear'){if(a.dataset.ok!=='1'){a.dataset.ok='1';a.textContent='Confirmer l’effacement';return}S.chif={rooms:[],nextRoomId:1,nextLineId:1};render();save();return}
   if(d.act==='chifAddRoom'){ensureChif();const n=prompt('Nom de la pièce :','');if(!n||!n.trim())return;S.chif.rooms.push({id:S.chif.nextRoomId++,name:n.trim(),lines:[]});render();save();return}
   if(d.act==='chifDelRoom'){ensureChif();S.chif.rooms=S.chif.rooms.filter(r=>String(r.id)!==String(d.r));render();save();return}
-  if(d.act==='chifAddLine'||d.act==='chifAddLineIn'){ensureChif();let room=d.r?S.chif.rooms.find(r=>String(r.id)===String(d.r)):S.chif.rooms[S.chif.rooms.length-1];if(!room){room={id:S.chif.nextRoomId++,name:'Divers',lines:[]};S.chif.rooms.push(room)}room.lines.push({id:S.chif.nextLineId++,lib:'Intervention libre',qty:1,unit:'u',prix:0,etat:'BE',coef:1,typeT:1,grille:null,srcName:'',srcObs:'',suggestions:[]});render();save();return}
+  if(d.act==='chifAddLine'||d.act==='chifAddLineIn'){chifOpenPicker(d.r||'');return}
   if(d.act==='chifDelLine'){ensureChif();const room=S.chif.rooms.find(r=>String(r.id)===String(d.r));if(room)room.lines=room.lines.filter(l=>String(l.id)!==String(d.id));render();save();return}
   if(d.act==='chifPick'){ensureChif();const room=S.chif.rooms.find(r=>String(r.id)===String(d.r));const line=room&&room.lines.find(l=>String(l.id)===String(d.id));if(!line||!line.suggestions)return;const item=line.suggestions[+d.si];if(!item)return;line.grille=item;line.lib=item.lib;line.prix=item.prix;line.unit=item.unit||'u';line.coef=computeCoef(item,line.etat,line.typeT);render();save();return}
-  if(d.act==='chifAddFromCat'){ensureChif();const item=GRILLE[+d.gi];if(!item)return;let room=S.chif.rooms[S.chif.rooms.length-1];if(!room){room={id:S.chif.nextRoomId++,name:'Divers',lines:[]};S.chif.rooms.push(room)}const typeT=item.V!=null?2:1;room.lines.push({id:S.chif.nextLineId++,lib:item.lib,qty:1,unit:item.unit||'u',prix:item.prix||0,etat:'BE',coef:computeCoef(item,'BE',typeT),typeT,grille:item,srcName:'',srcObs:'',suggestions:[]});render();save();return}
   if(d.act==='chifExport'){chifExportDoc();return}
   if(d.act==='chifPrint'){const raw=chifBuildDoc();const body=raw.replace(/^[\s\S]*?<body>/i,'').replace(/<\/body>[\s\S]*$/i,'');$('#recap').innerHTML=body;$('#recap').classList.add('show');$('#rcls').style.display='block';scrollTo(0,0);return}
   if(d.act==='catAdd'){
@@ -283,7 +281,7 @@ function onIn(e){
     }
     else line[field]=t.value;
     save();
-    if(field==='typeT'||field==='etat')render();
+    if(field==='typeT'||field==='etat')render();else if(typeof chifLive==='function')chifLive();
     return}
   if(t.dataset.chifsearch){chifSearchCatalog(t.value);return}
   if(t.dataset.catsearch){

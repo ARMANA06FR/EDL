@@ -1,11 +1,26 @@
 /* EDL 06 IMMO — grille forfaitaire & chiffrage des retenues */
 let GRILLE=[];
+let CAT_UPGRADE_NOTE=0;
 function loadGrille(){
+  let saved=false;
   try{
     const raw=localStorage.getItem('edl1grille');
-    if(raw){const j=JSON.parse(raw);if(Array.isArray(j)&&j.length){GRILLE=j.map(function(x){return Object.assign({},x)});return}}
+    if(raw){const j=JSON.parse(raw);if(Array.isArray(j)&&j.length){GRILLE=j.map(function(x){return Object.assign({},x)});saved=true}}
   }catch(e){}
-  GRILLE=GRILLE_BASE.map(function(x){return Object.assign({},x)});
+  if(!saved)GRILLE=GRILLE_BASE.map(function(x){return Object.assign({},x)});
+  // Catalogue enrichi : on ajoute les postes manquants sans toucher aux prix / postes déjà personnalisés
+  try{
+    const ver=+localStorage.getItem('edl1grilleVer')||0;
+    if(typeof catUpgrade==='function'&&typeof CAT_VER!=='undefined'&&ver<CAT_VER){
+      if(saved){
+        const n=catUpgrade(GRILLE);
+        localStorage.setItem('edl1grille',JSON.stringify(GRILLE));
+        CAT_UPGRADE_NOTE=n;
+        if(n)setTimeout(function(){try{msg('Catalogue enrichi : +'+n+' nouveaux postes ajoutés','ok',5000)}catch(e){}},1500);
+      }
+      localStorage.setItem('edl1grilleVer',String(CAT_VER));
+    }
+  }catch(e){}
 }
 function saveGrille(){
   try{localStorage.setItem('edl1grille',JSON.stringify(GRILLE));msg('Catalogue enregistré')}catch(e){msg('Catalogue : sauvegarde impossible')}
@@ -133,7 +148,14 @@ const MAP_KW=[
 ];
 function suggestCatalog(name,obs,flag1,flag2,roomLabel){
   const q=(name+' '+(obs||'')+' '+(roomLabel||'')).toLowerCase();
+  const ntoks=typeof catTokens==='function'?catTokens(name):[];
+  const otoks=typeof catTokens==='function'?catTokens(obs||'').filter(t=>!CAT_DEFECT.has(t)):[];
+  const wantsClean=!!flag2||/\b(sale|sales|crass|encrass|gras|graiss|calcaire|tartre|poussi|nettoy|moisi|odeur)/i.test(obs||'');
   const rn=(roomLabel||'').toLowerCase();
+  // Si l'observation désigne clairement un poste (mot exact dans un titre), les anciens bonus « par élément » comptent moins
+  let maxEo=0;
+  if(otoks.length)GRILLE.forEach(it=>{const v=catScore(it,otoks);if(v>maxEo)maxEo=v});
+  const strong=maxEo>=4;
   const scored=GRILLE.map(item=>{
     const lib=item.lib.toLowerCase();
     const cat=(item.cat||'').toLowerCase();
@@ -171,8 +193,27 @@ function suggestCatalog(name,obs,flag1,flag2,roomLabel){
     if(/supplémentaire/.test(lib))sc-=5;
     if(/^dépose /.test(lib))sc-=3;
     if(/au-delà de 5/.test(lib))sc-=4;
-    // Nettoyage preference
-    if(flag2&&!flag1&&cat.includes('nettoyage'))sc+=6;
+    // Moteur de recherche du catalogue enrichi : l'observation saisie pèse plus que le nom générique de l'élément
+    let es=0,eo=0;
+    if(ntoks.length||otoks.length){
+      eo=otoks.length?catScore(item,otoks):0;
+      if(strong&&eo<4)sc*=0.35;
+      es=Math.min(catScore(item,ntoks)+5*eo,60);
+      sc+=es;
+    }
+    // Intention : « à nettoyer » → nettoyage ; « à réparer » ou état dégradé → on écarte les postes de nettoyage
+    if(cat.includes('nettoyage')){
+      if(wantsClean&&!flag1)sc+=es>0?12:3;
+      else if(!wantsClean)sc-=15;
+      if(flag1&&!flag2)sc-=15;
+    }
+    if(wantsClean&&!flag1&&es>0&&/detartr|degrais|lessiv|nettoyage/.test(lib.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))sc+=4;
+    // Postes lourds / rares : jamais proposés automatiquement sans mention explicite dans l'observation
+    if(item.rare&&(eo===0||catScore(item,ntoks)===0))sc-=40;
+    if(obs&&/manqu|perdu|absent/i.test(obs)&&/manquante/i.test(item.lib)&&eo>0)sc+=12;
+    if(/ seule?\b/.test(lib+' ')&&!/seule?\b/i.test(obs||''))sc-=3;
+    // Observation parlant de casse / manque → remplacement
+    if(obs&&/cass|fel|fêl|manqu|arrach|brul|brûl|perc|déchir|dechir|hs\b|absent/i.test(obs)&&/remplacement/.test(lib))sc+=3;
     if(flag1&&cat.includes('taux horaire'))sc+=1;
     // Don't let rebouchage win for generic "Murs" état degradation
     if(/rebouchage/.test(lib)&&!/trch|trous|chevilles/.test(q))sc-=8;
@@ -381,65 +422,54 @@ function chifGuideStats(){
   const nNoPrice=S.chif.rooms.reduce((n,r)=>n+r.lines.filter(l=>!(+l.prix>0)).length,0);
   return {deg:deg.length,imputables:imputables.length,nonCoches:nonCoches.length,nLines,nNeedSug,nNoPrice,ttc:chifTotal()};
 }
+function chifMontant(l){return (+l.qty||0)*(+l.prix||0)*(+l.coef||0)}
+function chifNeedsAttention(l){return !(+l.prix>0)||(!l.grille&&!l.free)}
+/* Création d'une ligne depuis un poste du catalogue (une seule règle pour tous les ajouts manuels) */
+function chifLineFromItem(item,o){
+  ensureChif();o=o||{};
+  const typeT=o.typeT||(item.V!=null?2:1),etat=o.etat||'BE';
+  return {id:S.chif.nextLineId++,lib:item.lib,qty:o.qty||1,unit:item.unit||'u',prix:item.prix||0,etat:etat,
+    coef:computeCoef(item,etat,typeT),typeT:typeT,grille:item,srcName:o.srcName||'',srcObs:o.srcObs||'',suggestions:[]};
+}
+/* Texte explicatif de la part à charge du locataire */
+function chifVetInfo(l){
+  if(!l.grille||l.grille.V==null)return {txt:'100 % à charge',full:true,canToggle:false};
+  if(l.typeT===1)return {txt:'Dégradation : 100 % à charge',full:true,canToggle:true};
+  return {txt:'Vétusté appliquée : '+Math.round((+l.coef||0)*100)+' % à charge',full:false,canToggle:true};
+}
 function renderChif(){
   ensureChif();
   const parts=occPartsFromS();
   const occLabel=(S.v.dent||S.v.date)?(parts.years+' an(s) '+parts.months+' mois'):'— (renseigne date d’entrée + date de sortie)';
   const st=chifGuideStats();
   const hasBaseline=!!S.baseline;
-  // Étape active du parcours guidé
-  let step=1;
-  if(st.nLines>0&&(st.nNeedSug>0||st.nNoPrice>0))step=2;
-  else if(st.nLines>0)step=3;
-  else if(st.imputables>0)step=1;
-  else step=1;
-
   let h='<h2>Chiffrage – sortie</h2>';
 
-  // Bandeau parcours guidé
+  // ----- Carte d'action : une seule chose à faire à la fois -----
   h+='<div class="it" style="border-left:4px solid var(--acc)">';
-  h+='<p class="lg" style="margin:0 0 8px;font-weight:600;color:var(--ink)">Parcours guidé</p>';
-  h+='<div class="sum" style="margin:0">';
-  const steps=[
-    [1,'1. Imputables',st.imputables?(st.imputables+' coché(s)'):(hasBaseline?'Aucun coché':'Pas de référence')],
-    [2,'2. Suggestions',st.nLines?(st.nNeedSug||st.nNoPrice?((st.nNeedSug+st.nNoPrice)+' à vérifier'):'OK'):'—'],
-    [3,'3. Validation',st.nLines?fmtEuro(st.ttc):'—']
-  ];
-  steps.forEach(([n,lab,detail])=>{
-    const on=step===n;
-    const done=(n===1&&st.imputables>0&&st.nLines>0)||(n===2&&st.nLines>0&&!st.nNeedSug&&!st.nNoPrice)||(n===3&&st.nLines>0&&!st.nNeedSug&&!st.nNoPrice);
-    h+='<span class="sc" style="background:'+(on?'#d6eef5':done?'#e8f5ec':'#eef1f2')+';'+(on?'font-weight:700;border:1px solid var(--acc)':'')+'">'+esc(lab)+' · '+esc(detail)+'</span>';
-  });
-  h+='</div>';
   if(!hasBaseline){
-    h+='<p class="lg" style="margin:10px 0 0">Pour un chiffrage automatique : charge d’abord un EDL d’entrée (onglet Comparatif) ou importe une référence, coche les postes imputables, puis génère.</p>';
-    h+='<div class="act" style="margin:8px 0 0"><button class="btn p sm" data-act="goCmp">Aller au comparatif →</button></div>';
-  } else if(st.imputables===0){
-    h+='<p class="lg" style="margin:10px 0 0"><b>'+st.deg+' dégradation(s)</b> détectée(s) dans le comparatif, mais aucune n’est cochée « Imputable au locataire ».</p>';
-    h+='<div class="act" style="margin:8px 0 0">';
-    h+='<button class="btn p sm" data-act="chifCheckAllDeg">Cocher toutes les dégradations</button>';
-    h+='<button class="btn sm" data-act="goCmp">Revoir le comparatif</button>';
-    h+='</div>';
-  } else if(st.nLines===0){
-    h+='<p class="lg" style="margin:10px 0 0"><b>'+st.imputables+' poste(s) imputable(s)</b> prêt(s) à être chiffrés'+(st.nonCoches?' · '+st.nonCoches+' autre(s) dégradation(s) non cochée(s)':'')+'.</p>';
-    h+='<div class="act" style="margin:8px 0 0">';
-    h+='<button class="btn p sm" data-act="chifAuto">Générer le chiffrage →</button>';
-    h+='<button class="btn sm" data-act="goCmp">Ajuster les cases imputables</button>';
-    h+='</div>';
-  } else {
-    h+='<p class="lg" style="margin:10px 0 0">'+st.nLines+' ligne(s) · '+fmtEuro(st.ttc)+' TTC';
-    if(st.nNeedSug)h+=' · <b style="color:var(--eu)">'+st.nNeedSug+' suggestion(s) à confirmer</b>';
-    if(st.nNoPrice)h+=' · <b style="color:var(--hst)">'+st.nNoPrice+' ligne(s) sans prix</b>';
-    if(st.nonCoches)h+=' · '+st.nonCoches+' dégradation(s) non cochée(s) dans le comparatif';
-    h+='</p>';
-    h+='<div class="act" style="margin:8px 0 0">';
-    h+='<button class="btn sm" data-act="chifAuto">Regénérer depuis le comparatif</button>';
-    h+='<button class="btn sm" data-act="goCmp">Comparatif</button>';
-    h+='</div>';
+    h+='<p class="lg" style="margin:0 0 8px">Pour un chiffrage <b>automatique</b>, charge d’abord l’EDL d’entrée (onglet Comparatif). Tu peux aussi chiffrer à la main avec le catalogue.</p>';
+    h+='<div class="act" style="margin:0"><button class="btn p sm" data-act="chifAddLine">＋ Ajouter une intervention</button><button class="btn sm" data-act="goCmp">Comparatif →</button></div>';
+  }else if(st.imputables===0&&!st.nLines){
+    h+='<p class="lg" style="margin:0 0 8px">'+(st.deg?'<b>'+st.deg+' dégradation(s)</b> détectée(s) mais aucune n’est cochée « Imputable au locataire ».':'Aucune dégradation détectée dans le comparatif.')+'</p>';
+    h+='<div class="act" style="margin:0">';
+    if(st.deg)h+='<button class="btn p sm" data-act="chifCheckAllDeg">Tout cocher et générer</button>';
+    h+='<button class="btn sm" data-act="chifAddLine">＋ Ajouter une intervention</button><button class="btn sm" data-act="goCmp">Comparatif →</button></div>';
+  }else if(!st.nLines){
+    h+='<p class="lg" style="margin:0 0 8px"><b>'+st.imputables+' poste(s) imputable(s)</b> à chiffrer'+(st.nonCoches?' · '+st.nonCoches+' non coché(s)':'')+'.</p>';
+    h+='<div class="act" style="margin:0"><button class="btn p" data-act="chifAuto">⚡ Générer le chiffrage</button><button class="btn sm" data-act="chifAddLine">＋ Ajouter une intervention</button></div>';
+  }else{
+    h+='<p class="lg" style="margin:0 0 8px"><b>'+st.nLines+' ligne(s)</b> · <b>'+fmtEuro(st.ttc)+'</b> TTC';
+    if(st.nNoPrice)h+=' · <b style="color:var(--hst)">'+st.nNoPrice+' sans prix</b>';
+    if(st.nNeedSug)h+=' · <b style="color:var(--eu)">'+st.nNeedSug+' à confirmer</b>';
+    if(st.nonCoches)h+=' · '+st.nonCoches+' dégradation(s) non cochée(s)';
+    h+='</p><div class="act" style="margin:0"><button class="btn p sm" data-act="chifAddLine">＋ Ajouter une intervention</button>';
+    if(hasBaseline)h+='<button class="btn sm" data-act="chifAuto">↻ Regénérer</button>';
+    h+='<button class="btn sm" data-act="goCmp">Comparatif</button></div>';
   }
   h+='</div>';
 
-  // Infos dossier
+  // ----- Dossier -----
   h+='<div class="it"><div class="g">';
   h+='<div class="f"><span>Client</span><div style="color:var(--ink)">'+esc(S.v.client||'—')+'</div></div>';
   h+='<div class="f"><span>Locataire sortant</span><div style="color:var(--ink)">'+esc(S.v.sor||'—')+'</div></div>';
@@ -448,88 +478,67 @@ function renderChif(){
   h+='<div class="f"><span>Durée d’occupation</span><div style="color:var(--ink);font-weight:600">'+esc(occLabel)+'</div></div>';
   h+='</div></div>';
 
-  // Actions secondaires
-  h+='<div class="act">';
-  h+='<button class="btn sm" data-act="chifRecalc">Recalculer les coef.</button>';
-  h+='<button class="btn sm" data-act="chifAddRoom">+ Pièce</button>';
-  h+='<button class="btn sm" data-act="chifAddLine">+ Ligne libre</button>';
-  h+='<button class="btn d sm" data-act="chifClear">Tout effacer</button>';
-  h+='</div>';
-
-  h+='<div class="it" style="margin-bottom:10px">';
-  h+='<label class="f">Recherche catalogue<input id="chifSearch" placeholder="ex. mitigeur, peinture, nettoyage…" data-chifsearch="1"></label>';
-  h+='<div id="chifCatResults" class="lg" style="max-height:160px;overflow:auto;margin-top:6px"></div>';
-  h+='</div>';
-
   if(!S.chif.rooms.length){
-    h+='<p class="lg">Aucune ligne pour l’instant. Utilise le parcours guidé ci-dessus, ou ajoute une pièce manuellement.</p>';
+    h+='<p class="lg">Aucune ligne pour l’instant.</p>';
   }
 
+  // ----- Pièces et lignes -----
   S.chif.rooms.forEach(room=>{
-    const roomTotal=room.lines.reduce((s,l)=>s+(l.qty*l.prix*l.coef),0);
-    h+='<div class="it"><div class="hd"><b><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;width:70%" data-chifroom="'+room.id+'" value="'+esc(room.name)+'"></b>';
-    h+='<span class="badge" style="background:#eef3f5;color:#334">'+fmtEuro(roomTotal)+'</span>';
-    h+='<button class="mini d" data-act="chifDelRoom" data-r="'+room.id+'" title="Supprimer pièce" aria-label="Supprimer la pièce">×</button></div>';
+    const roomTotal=room.lines.reduce((s,l)=>s+chifMontant(l),0);
+    h+='<div class="it"><div class="hd"><b style="flex:1;min-width:0"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;width:100%" data-chifroom="'+room.id+'" value="'+esc(room.name)+'" aria-label="Nom de la pièce"></b>';
+    h+='<span class="badge" id="cr-'+room.id+'" style="background:#eef3f5;color:#334">'+fmtEuro(roomTotal)+'</span>';
+    h+='<button class="mini d" data-act="chifDelRoom" data-r="'+room.id+'" title="Supprimer la pièce" aria-label="Supprimer la pièce">×</button></div>';
     if(!room.lines.length)h+='<p class="lg">Aucune ligne dans cette pièce.</p>';
     room.lines.forEach(line=>{
-      const montant=line.qty*line.prix*line.coef;
-      const hasV=line.grille&&line.grille.V!=null&&line.typeT===2;
-      const needsAttention=!line.grille||!(+line.prix>0);
-      h+='<div class="it" style="margin:6px 0;padding:8px;border-left:3px solid '+(needsAttention?'var(--eu)':'var(--acc)')+'">';
-      h+='<div class="hd"><b style="font-size:13px">'+esc(line.srcName||line.lib||'Ligne')+'</b>';
-      h+='<button class="btn sm" data-act="chifDelLine" data-r="'+room.id+'" data-id="'+line.id+'" title="Retirer cette ligne" style="font-size:12px">Ret commuter</button>'.replace('Ret commuter','Retirer');
+      const key=room.id+'.'+line.id,att=chifNeedsAttention(line),vi=chifVetInfo(line);
+      h+='<div class="it" style="margin:8px 0;padding:10px;border-left:3px solid '+(att?'var(--eu)':'var(--acc)')+'">';
+      h+='<div class="hd" style="align-items:flex-start"><b style="font-size:14px;flex:1;min-width:0">'+esc(line.lib||'Ligne')+'</b>';
+      h+='<button class="btn sm" data-act="chifChange" data-r="'+room.id+'" data-id="'+line.id+'" style="font-size:12px;padding:4px 10px">Changer</button>';
+      h+='<button class="mini d" data-act="chifDelLine" data-r="'+room.id+'" data-id="'+line.id+'" title="Retirer cette ligne" aria-label="Retirer cette ligne">×</button></div>';
+      if(line.srcName||line.srcObs)h+='<p class="lg" style="margin:2px 0">'+(line.srcName?'Poste EDL : '+esc(line.srcName):'')+(line.srcObs?' · Obs. : '+esc(line.srcObs):'')+'</p>';
+      if(att)h+='<p class="lg" style="color:var(--eu);font-weight:600;margin:4px 0">'+(!(+line.prix>0)?'Prix à renseigner. ':'')+(!line.grille&&!line.free?'Choisis le poste dans le catalogue (« Changer »).':'')+'</p>';
+      h+='<div class="cl-row"><span class="cl-step"><button type="button" data-act="chifQty" data-r="'+room.id+'" data-id="'+line.id+'" data-d="-1" aria-label="Moins">−</button>';
+      h+='<input type="number" min="0" step="1" inputmode="decimal" data-chifline="'+key+'.qty" value="'+esc(line.qty)+'" aria-label="Quantité">';
+      h+='<button type="button" data-act="chifQty" data-r="'+room.id+'" data-id="'+line.id+'" data-d="1" aria-label="Plus">+</button></span>';
+      h+='<span class="lg" style="margin:0">'+esc(line.unit||'u')+' × '+fmtEuro(+line.prix||0)+'</span>';
+      h+='<span class="cl-amt" id="cm-'+key+'" style="margin-left:auto">'+fmtEuro(chifMontant(line))+'</span></div>';
+      h+='<div class="cl-row" style="margin:2px 0 0"><span class="cl-vet'+(vi.full?' full':'')+'" id="cv-'+key+'">'+esc(vi.txt)+'</span>';
+      if(vi.canToggle)h+='<button class="btn sm" data-act="chifToggleT" data-r="'+room.id+'" data-id="'+line.id+'" style="font-size:12px;padding:4px 10px">'+(line.typeT===1?'Appliquer la vétusté':'Passer à 100 %')+'</button>';
       h+='</div>';
-      if(line.srcObs)h+='<p class="lg">Obs. : '+esc(line.srcObs)+'</p>';
-      if(needsAttention)h+='<p class="lg" style="color:var(--eu);font-weight:600">À valider : choisis une suggestion catalogue ou saisis un prix.</p>';
-      h+='<label class="f">Désignation catalogue<input data-chifline="'+room.id+'.'+line.id+'.lib" value="'+esc(line.lib)+'" placeholder="Taper pour chercher dans le catalogue…" autocomplete="off"></label>';
+      // Détails (rarement utiles)
+      h+='<details style="margin-top:6px"><summary class="lg" style="cursor:pointer;margin:0">Détails</summary>';
+      h+='<label class="f">Désignation<input data-chifline="'+key+'.lib" value="'+esc(line.lib)+'" placeholder="Taper pour chercher dans le catalogue…" autocomplete="off"></label>';
       h+='<div class="row" style="margin:4px 0;flex-wrap:wrap" id="chif-sug-'+room.id+'-'+line.id+'">';
-      if(line.suggestions&&line.suggestions.length){
-        line.suggestions.forEach((s,i)=>{
-          const lab=s.lib.length>48?s.lib.slice(0,48)+'…':s.lib;
-          const isBest=i===0&&!line.grille;
-          h+='<button class="btn '+(isBest?'p ':'')+'sm" data-act="chifPick" data-r="'+room.id+'" data-id="'+line.id+'" data-si="'+i+'" style="font-size:11px;padding:4px 8px;margin:2px">'+(isBest?'✓ ':'')+esc(lab)+' · '+s.prix+'€</button>';
-        });
-      } else {
-        h+='<span class="lg">Tape dans la désignation pour afficher des suggestions catalogue</span>';
-      }
-      h+='</div>';
-      h+='<div class="g">';
-      h+='<label class="f">Qté<input type="number" min="0" step="1" inputmode="numeric" data-chifline="'+room.id+'.'+line.id+'.qty" value="'+esc(line.qty)+'"></label>';
-      h+='<label class="f">Unité<input data-chifline="'+room.id+'.'+line.id+'.unit" value="'+esc(line.unit)+'"></label>';
-      h+='<label class="f">Prix TTC<input type="number" min="0" step="0.01" inputmode="decimal" data-chifline="'+room.id+'.'+line.id+'.prix" value="'+esc(line.prix)+'"></label>';
-      if(hasV||line.typeT===2){
-        h+='<label class="f">État entrée<select data-chifline="'+room.id+'.'+line.id+'.etat">';
-        h+='<option value="NF"'+(line.etat==='NF'?' selected':'')+'>NF</option>';
-        h+='<option value="BE"'+(line.etat==='BE'?' selected':'')+'>BE</option>';
-        h+='<option value="EU"'+(line.etat==='EU'?' selected':'')+'>EU</option>';
-        h+='</select></label>';
-      } else {
-        h+='<label class="f">État entrée<input disabled value="—"></label>';
-      }
-      h+='<label class="f">Coef.<input type="number" min="0" max="1" step="0.001" data-chifline="'+room.id+'.'+line.id+'.coef" value="'+esc(line.coef)+'"></label>';
-      h+='<label class="f">T (1=dég. 2=vétusté)<select data-chifline="'+room.id+'.'+line.id+'.typeT">';
-      h+='<option value="1"'+(line.typeT===1?' selected':'')+'>1 — dégradation 100%</option>';
-      h+='<option value="2"'+(line.typeT===2?' selected':'')+'>2 — vétusté</option>';
-      h+='</select></label>';
-      h+='</div>';
-      h+='<div style="text-align:right;font-weight:700;margin-top:4px">'+fmtEuro(montant)+'</div>';
-      h+='</div>';
+      (line.suggestions||[]).slice(0,5).forEach((sg,i)=>{
+        const lab=sg.lib.length>48?sg.lib.slice(0,48)+'…':sg.lib;
+        h+='<button class="btn sm" data-act="chifPick" data-r="'+room.id+'" data-id="'+line.id+'" data-si="'+i+'" style="font-size:11px;padding:4px 8px;margin:2px">'+esc(lab)+' · '+sg.prix+'€</button>';
+      });
+      h+='</div><div class="g">';
+      h+='<label class="f">Prix unitaire TTC<input type="number" min="0" step="0.01" inputmode="decimal" data-chifline="'+key+'.prix" value="'+esc(line.prix)+'"></label>';
+      h+='<label class="f">Unité<input data-chifline="'+key+'.unit" value="'+esc(line.unit)+'"></label>';
+      h+='<label class="f">État à l’entrée<select data-chifline="'+key+'.etat"><option value="NF"'+(line.etat==='NF'?' selected':'')+'>NF — neuf</option><option value="BE"'+(line.etat==='BE'?' selected':'')+'>BE — bon état</option><option value="EU"'+(line.etat==='EU'?' selected':'')+'>EU — usagé</option></select></label>';
+      h+='<label class="f">Part à charge (0 à 1)<input type="number" min="0" max="1" step="0.001" data-chifline="'+key+'.coef" value="'+esc(line.coef)+'"></label>';
+      h+='</div></details></div>';
     });
-    h+='<div class="act"><button class="btn sm" data-act="chifAddLineIn" data-r="'+room.id+'">+ Ligne</button></div></div>';
+    h+='<div class="act"><button class="btn sm" data-act="chifAddLineIn" data-r="'+room.id+'">＋ Intervention</button></div></div>';
   });
 
+  // ----- Outils -----
+  h+='<div class="act"><button class="btn sm" data-act="chifAddRoom">+ Pièce</button><button class="btn sm" data-act="chifRecalc">Recalculer les parts</button><button class="btn d sm" data-act="chifClear">Tout effacer</button></div>';
+
+  // ----- Totaux -----
   const ttc=chifTotal(),ht=ttc/1.2,tva=ttc-ht;
   h+='<div class="it filled" style="position:sticky;bottom:8px;z-index:2;box-shadow:0 -4px 16px rgba(0,0,0,.06)"><div class="g">';
-  h+='<div class="f"><span>Total H.T.</span><div style="font-weight:600">'+fmtEuro(ht)+'</div></div>';
-  h+='<div class="f"><span>TVA 20 %</span><div>'+fmtEuro(tva)+'</div></div>';
-  h+='<div class="f"><span>Montant TTC</span><div style="font-weight:800;font-size:18px;color:var(--acc)">'+fmtEuro(ttc)+'</div></div>';
+  h+='<div class="f"><span>Total H.T.</span><div style="font-weight:600" id="ct-ht">'+fmtEuro(ht)+'</div></div>';
+  h+='<div class="f"><span>TVA 20 %</span><div id="ct-tva">'+fmtEuro(tva)+'</div></div>';
+  h+='<div class="f"><span>Montant TTC</span><div style="font-weight:800;font-size:18px;color:var(--acc)" id="ct-ttc">'+fmtEuro(ttc)+'</div></div>';
   h+='</div>';
   h+='<div class="act" style="margin-top:10px">';
   h+='<button class="btn p" data-act="chifExport">Exporter le chiffrage (HTML)</button>';
   h+='<button class="btn sm" data-act="chifPrint">Aperçu / Imprimer</button>';
   h+='<button class="btn sm" data-act="expDecompte">Exporter le décompte</button>';
   h+='</div></div>';
-  h+='<p class="lg"><strong>T = 1</strong> : dégradation (coef. forcé à 1) · <strong>T = 2</strong> : usure/vétusté (coef. selon état entrée + durée d’occupation)<br>Les prix catalogue sont TTC. HT = TTC ÷ 1,20. Utilise « Retirer » pour exclure une ligne du total.</p>';
+  h+='<p class="lg">Prix catalogue TTC · HT = TTC ÷ 1,20. « Vétusté appliquée » : la part à charge dépend de l’état à l’entrée et de la durée d’occupation ; « Passer à 100 % » pour une dégradation. « × » retire la ligne du total.</p>';
   return h;
 }
 function chifBuildDoc(){
@@ -566,21 +575,7 @@ function chifExportDoc(){
   const blob=new Blob([doc],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 }
-function searchCatalogByQuery(q,limit){
-  q=(q||'').toLowerCase().trim();
-  if(!q||q.length<2)return [];
-  const tokens=q.split(/\s+/).filter(Boolean);
-  const scored=GRILLE.map(g=>{
-    const hay=(g.lib+' '+g.cat).toLowerCase();
-    let sc=0;
-    if(hay.includes(q))sc+=10;
-    tokens.forEach(t=>{if(hay.includes(t))sc+=3});
-    // boost if all tokens present
-    if(tokens.length&&tokens.every(t=>hay.includes(t)))sc+=5;
-    return {g,sc};
-  }).filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc||a.g.prix-b.g.prix);
-  return scored.slice(0,limit||12).map(x=>x.g);
-}
+function searchCatalogByQuery(q,limit){return catSearch(q,{limit:limit||12})}
 function renderLineSuggestions(roomId,lineId){
   ensureChif();
   const room=S.chif.rooms.find(r=>String(r.id)===String(roomId));
@@ -620,14 +615,13 @@ function catCategories(){
 }
 function renderCat(){
   const cats=catCategories();
-  const q=(catQ||'').toLowerCase().trim();
-  const filtered=GRILLE.map((g,i)=>({g,i})).filter(({g})=>{
-    if(catCat&&g.cat!==catCat)return false;
-    if(!q)return true;
-    return (g.lib+' '+g.cat).toLowerCase().includes(q);
-  });
+  const q=(catQ||'').trim();
+  const filtered=q.length>=2
+    ?catSearch(q,{cat:catCat,limit:200}).map(g=>({g,i:GRILLE.indexOf(g)}))
+    :GRILLE.map((g,i)=>({g,i})).filter(({g})=>!catCat||g.cat===catCat);
   let h='<h2>Catalogue des interventions</h2>';
-  h+='<p class="lg">Grille forfaitaire 2026 — modifie les prix, ajoute des postes, exporte / importe un JSON. Enregistré sur cet appareil.</p>';
+  h+='<p class="lg">Grille forfaitaire 2026 + catalogue enrichi — modifie les prix, ajoute des postes, exporte / importe un JSON. Enregistré sur cet appareil. La recherche comprend les synonymes (« clim » trouve « split », « luminaire » trouve « plafonnier »…).</p>';
+  if(CAT_UPGRADE_NOTE)h+='<p class="lg"><b>'+CAT_UPGRADE_NOTE+' nouveaux postes</b> ont été ajoutés à ton catalogue (tes prix et postes existants n’ont pas été modifiés).</p>';
   h+='<div class="act">';
   h+='<button class="btn p sm" data-act="catAdd">+ Ajouter un poste</button>';
   h+='<button class="btn sm" data-act="catExport">Exporter JSON</button>';
