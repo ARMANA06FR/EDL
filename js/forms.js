@@ -151,7 +151,7 @@ function item(p,key,def,flags=true,dupBase){
   const nbFields=cnOnTitle?cn.map((c,j)=>`<span class="hd-nb"><input type="number" min="0" inputmode="numeric" placeholder="Nb" data-k="${k}c${j}" value="${esc(S.v[k+'c'+j]||'')}"></span>`).join(''):'';
   const cnRow=cn&&!cnOnTitle?`<div class="g cn">${cn.map((c,j)=>`<label class="f">${esc(c)}<input type="number" min="0" inputmode="numeric" data-k="${k}c${j}" value="${esc(S.v[k+'c'+j]||'')}"></label>`).join('')}</div>`:'';
   const trchBtn=(!noetat&&!notrch)?`<span class="c tc-btn"><input type="number" min="0" inputmode="numeric" placeholder="TrCh" data-k="${k}t" value="${esc(S.v[k+'t']||'')}"></span>`:'';
-  return `<div class="it${warn?' warn':filled?' filled':''}"><div class="hd"><input class="it-title" data-iname="${esc(p)}" data-ikey="${esc(key)}" value="${esc(displayName)}">${nbFields}<span class="hd-actions"><button class="mini" data-act="dup" data-r="${p}" data-b="${esc(dupBase??name)}" data-i="${esc(key)}" title="Ajouter une ligne ${esc(displayName)} juste en dessous">+</button>${removable?`<button class="mini d" data-act="delx" data-r="${p}" data-id="${esc(key)}" title="Retirer cette ligne">×</button>`:''}</span></div>
+  return `<div class="it${warn?' warn':filled?' filled':''}"><div class="hd"><input class="it-title" data-iname="${esc(p)}" data-ikey="${esc(key)}" value="${esc(displayName)}">${nbFields}<span class="hd-actions"><button class="mini" data-act="dup" data-r="${p}" data-b="${esc(dupBase??name)}" data-i="${esc(key)}" title="Ajouter une ligne ${esc(displayName)} juste en dessous">+</button>${removable?`<button class="mini d" data-act="delx" data-confirm="1" data-r="${p}" data-id="${esc(key)}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button>`:`<button class="mini d" data-act="hidek" data-confirm="1" data-k="${esc(k)}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button>`}</span></div>
   ${cnRow}
   ${(opts||opts2)?`<div class="row sel-row">${opts?sel(k+'o',opts):''}${opts2?sel(k+'o2',opts2):''}</div>`:''}
   ${chk?`<div class="row">${chk.map((c,j)=>`<button class="c${S.v[k+'x'+j]?' on':''}" data-k="${k}x${j}" data-t="1">${esc(c)}</button>`).join('')}</div>`:''}
@@ -177,28 +177,29 @@ function roomItems(r){
   };
   let h=TPL[r.t].i.map((x,i)=>{
     const base=x[0];
-    return item(r.id,'t'+i,x)+ex.filter(e=>e.base===base).map(e=>item(r.id,e.id,extraDef(e,x),true,e.base)).join('');
+    return (S.v[r.id+'.t'+i+'hide']?'':item(r.id,'t'+i,x))+ex.filter(e=>e.base===base).map(e=>item(r.id,e.id,extraDef(e,x),true,e.base)).join('');
   }).join('');
   h+=ex.filter(e=>!e.base).map(e=>item(r.id,e.id,extraDef(e))).join('');
   return h;
 }
 const SC_LAV=SC.filter(c=>!['Flexible','Douchette','Inverseur'].includes(c));
-const sanItem=(k,n,cols,extra,roomId)=>{cols=cols||SC;const display=S.v[k+'nm']||n;return `<div class="it${S.v[k+'s']?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupsan" data-r="${roomId||''}" title="Dupliquer juste en dessous">+</button>${extra||''}</div><div class="g"><label class="f">Revêtement${sel(k+'r',REV)}</label><label class="f">État${sel(k+'s',SS,true)}</label>${cols.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${sortieFlags(k)}${ob(k)}</div>`};
+const sanItem=(k,n,cols,extra,roomId)=>{if(S.v[k+'hide'])return '';cols=cols||SC;const display=S.v[k+'nm']||n;return `<div class="it${S.v[k+'s']?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupsan" data-r="${roomId||''}" title="Dupliquer juste en dessous">+</button>${extra||`<button class="mini d" data-act="hidek" data-confirm="1" data-k="${esc(k)}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button>`}</div><div class="g"><label class="f">Revêtement${sel(k+'r',REV)}</label><label class="f">État${sel(k+'s',SS,true)}</label>${cols.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${sortieFlags(k)}${ob(k)}</div>`};
 const san=id=>{
   let h='<h3>Sanitaires</h3>';
   SN.forEach((n,i)=>{h+=sanItem('sn'+id+'.'+i+'.',n,null,'',id);});
   const extras=Array.isArray(S.san&&S.san[id])?S.san[id]:[];
-  extras.forEach(eid=>{h+=sanItem('sn'+id+'.x'+eid+'.','Lavabo',null,`<button class="mini d" data-act="delsan" data-r="${id}" data-id="${eid}" title="Retirer">×</button>`,id);});
+  extras.forEach(eid=>{h+=sanItem('sn'+id+'.x'+eid+'.','Lavabo',null,`<button class="mini d" data-act="delsan" data-confirm="1" data-r="${id}" data-id="${eid}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button>`,id);});
   return h;
 };
-const wcCard=id=>{const k='wcg'+id+'.',filled=WCF.some((c,j)=>S.v[k+j]);const display=S.v[k+'nm']||'WC';return `<div class="it${filled?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupwc" data-r="${id}" title="Dupliquer le bloc WC">+</button></div><div class="g">${WCF.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${sortieFlags(k)}${ob(k)}</div>`};
+const wcCard=id=>{const k='wcg'+id+'.';if(S.v[k+'hide'])return '';const filled=WCF.some((c,j)=>S.v[k+j]);const display=S.v[k+'nm']||'WC';return `<div class="it${filled?' filled':''}"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-k="${k}nm" value="${esc(display)}"><button class="mini" data-act="dupwc" data-r="${id}" title="Dupliquer le bloc WC">+</button><button class="mini d" data-act="hidek" data-confirm="1" data-k="${esc(k)}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></div><div class="g">${WCF.map((c,j)=>`<label class="f">${c}${sel(k+j,SS,true)}</label>`).join('')}</div>${sortieFlags(k)}${ob(k)}</div>`};
 const meters=()=>`<h3>Compteurs</h3>`+S.cp.map(c=>{const k='cp'+c.id,l=MT[c.t],f=(s,t)=>`<label class="f">${t}<input data-k="${k+s}" value="${esc(S.v[k+s]||'')}"></label>`;
   const svc=`<div class="seg"><span>État</span><button class="c${S.v[k+'svc']==='En service'?' on':''}" data-k="${k}svc" data-v="En service">En service</button><button class="c${S.v[k+'svc']==='Coupé(e)'?' on':''}" data-k="${k}svc" data-v="Coupé(e)">Coupé(e)</button></div>`;
-  return `<div class="it"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-cpname="${c.id}" value="${esc(c.t)}"><button class="mini" data-act="dupcp" data-r="${c.id}" title="Dupliquer juste en dessous">+</button>${c.orig?'':`<button class="btn d sm" data-act="delcp" data-r="${c.id}">Retirer</button>`}</div><div class="g">${f('n','N° compteur')}${f('e','Emplacement')}${f('a',l[0])}${l[1]?f('b',l[1]):''}</div>${svc}<label class="f">Observations<textarea class="ob" rows="1" data-k="${k}obs" placeholder="Observations">${esc(S.v[k+'obs']||'')}</textarea></label></div>`}).join('')+`<div class="act"><select id="nc" style="width:auto">${Object.keys(MT).map(t=>`<option>${t}</option>`).join('')}</select><button class="btn sm" data-act="addcp">Ajouter un compteur</button></div>`;
+  return `<div class="it"><div class="hd"><input class="it-title" style="font-weight:600;border:0;background:none;padding:2px;flex:1;min-width:0" data-cpname="${c.id}" value="${esc(c.t)}"><button class="mini" data-act="dupcp" data-r="${c.id}" title="Dupliquer juste en dessous">+</button><button class="mini d" data-act="delcp" data-confirm="1" data-r="${c.id}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></div><div class="g">${f('n','N° compteur')}${f('e','Emplacement')}${f('a',l[0])}${l[1]?f('b',l[1]):''}</div>${svc}<label class="f">Observations<textarea class="ob" rows="1" data-k="${k}obs" placeholder="Observations">${esc(S.v[k+'obs']||'')}</textarea></label></div>`}).join('')+`<div class="act"><select id="nc" style="width:auto">${Object.keys(MT).map(t=>`<option>${t}</option>`).join('')}</select><button class="btn sm" data-act="addcp">Ajouter un compteur</button></div>`;
 const ivPh=id=>`<div class="ph" id="phs-${id}">${phView(id)}</div><p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc((S.ph[id]&&S.ph[id].length)?(S.ph[id].length+' photo'+(S.ph[id].length>1?'s':'')):'')}</p><div class="act"><label class="btn sm">Photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label></div>`;
 const ivRow=r=>{const k='iv'+r.id,f=(s,l)=>`<button class="c${S.v[k+s]?' on':''}" data-k="${k+s}" data-t="1">${l}</button>`,
   n=(s,l,x='')=>`<label class="f">${l}<input ${x} data-k="${k+s}" value="${esc(S.v[k+s]||'')}"></label>`;
-  return `<div class="it"><div class="g">${n('p','Pièce','list="dp"')}${n('d','Description','list="dd"')}${n('n','Nbre','type="number" min="0" inputmode="numeric"')}<label class="f">État${sel(k+'s',SS)}</label><label class="f">Aspect${sel(k+'a',SS)}</label></div>${ob(k)}${ivPh('iv'+r.id)}<div class="row">${isSortant()?f('1','1 · À réparer'):''}${isSortant()?f('2','2 · À nettoyer'):''}<button class="btn d sm" data-act="deliv" data-r="${r.id}">Supprimer</button></div></div>`};
+  const ttl=((S.v[k+'d']||'').trim()||'Mobilier')+((S.v[k+'p']||'').trim()?' — '+S.v[k+'p'].trim():'');
+  return `<div class="it"><div class="hd"><b style="flex:1;min-width:0">${esc(ttl)}</b><span class="hd-actions"><button class="mini" data-act="dupiv" data-r="${r.id}" title="Dupliquer juste en dessous" aria-label="Dupliquer ce bloc">+</button><button class="mini d" data-act="deliv" data-confirm="1" data-r="${r.id}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></span></div><div class="g">${n('p','Pièce','list="dp"')}${n('d','Description','list="dd"')}${n('n','Nbre','type="number" min="0" inputmode="numeric"')}<label class="f">État${sel(k+'s',SS)}</label><label class="f">Aspect${sel(k+'a',SS)}</label></div>${ob(k)}${ivPh('iv'+r.id)}<div class="row">${isSortant()?f('1','1 · À réparer'):''}${isSortant()?f('2','2 · À nettoyer'):''}</div></div>`};
 const photoBlock=(id,title)=>{
   const st=phStats();
   const localN=(S.ph[id]||[]).length;
@@ -210,7 +211,7 @@ const photoBlock=(id,title)=>{
   return `<h3>${title||'Photos'}</h3><div class="ph" id="phs">${phView(id)}</div>${empty}<p class="lg" id="ph-stats-${id}" style="margin:4px 0 0">${esc(localLab)}</p>${warnHtml}<div class="act ph-actions"><label class="btn sm">Prendre une photo<input type="file" accept="image/*" capture="environment" hidden data-ph="${id}"></label><label class="btn sm">Galerie<input type="file" accept="image/*" multiple hidden data-ph="${id}"></label>${exportBtn}</div>`;
 };
 function dynList(arr,tag,extra,ph){
-  return arr.map(o=>{const k=tag+o.id+'.';return `<div class="it"><div class="hd"><input style="font-weight:600;border:0;background:none;padding:2px" placeholder="${tag==='kl'?'Type de clé (ex. clé plate, badge…)':''}" data-nmid="${o.id}" data-nmtag="${tag}" value="${esc(o.n)}"><button class="mini" data-act="dup${tag}" data-r="${o.id}" title="Dupliquer juste en dessous">+</button>${o.orig?'':`<button class="btn d sm" data-act="del${tag}" data-r="${o.id}">Retirer</button>`}</div>${extra(k,o)}</div>`}).join('')
+  return arr.map(o=>{const k=tag+o.id+'.';return `<div class="it"><div class="hd"><input style="font-weight:600;border:0;background:none;padding:2px" placeholder="${tag==='kl'?'Type de clé (ex. clé plate, badge…)':''}" data-nmid="${o.id}" data-nmtag="${tag}" value="${esc(o.n)}"><button class="mini" data-act="dup${tag}" data-r="${o.id}" title="Dupliquer juste en dessous">+</button><button class="mini d" data-act="del${tag}" data-confirm="1" data-r="${o.id}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></div>${extra(k,o)}</div>`}).join('')
    +`<div class="act"><button class="btn sm" data-act="add${tag}">Ajouter</button></div>`;
 }
 function tabDone(id){
@@ -224,7 +225,7 @@ function hasVal(v){
   return true;
 }
 function isMetaKey(k){
-  return k.startsWith('_show_')||k==='_cliEdit'||/\.done$/.test(k)||k.endsWith('nm');
+  return k.startsWith('_show_')||k==='_cliEdit'||/\.done$/.test(k)||k.endsWith('nm')||k.endsWith('hide');
 }
 function tabStarted(id){
   if(tabDone(id)||id==='cli'||id==='cat'||id==='cmp')return false;
@@ -331,4 +332,20 @@ function confirmIfIncomplete(actionLabel,proceed){
       <button class="btn p sm" data-act="modalok">Continuer quand même</button>
     </div>`);
   window._modalOk=proceed;
+}
+
+/* ---------- blocs masqués d'une pièce (récupérables) ---------- */
+function hiddenBlocks(r){
+  const out=[];
+  if(!r||!TPL[r.t])return out;
+  TPL[r.t].i.forEach((x,i)=>{const k=r.id+'.t'+i;if(S.v[k+'hide'])out.push({k,name:(S.v[k+'nm']||'').trim()||x[0]})});
+  if(r.t==='sdb')SN.forEach((n,i)=>{const k='sn'+r.id+'.'+i+'.';if(S.v[k+'hide'])out.push({k,name:(S.v[k+'nm']||'').trim()||n})});
+  if(r.t==='wc'||r.t==='sdb'){const k='wcg'+r.id+'.';if(S.v[k+'hide'])out.push({k,name:(S.v[k+'nm']||'').trim()||'WC'})}
+  if(r.t==='wc'){const k='wcs'+r.id+'.';if(S.v[k+'hide'])out.push({k,name:(S.v[k+'nm']||'').trim()||'Lave-main'})}
+  return out;
+}
+function hiddenPanel(r){
+  const hb=hiddenBlocks(r);if(!hb.length)return '';
+  return '<details class="it"><summary class="lg" style="cursor:pointer;margin:0"><b>Blocs supprimés ('+hb.length+')</b> — récupérables</summary>'+
+    hb.map(x=>'<div class="hd" style="margin-top:6px"><span style="flex:1;min-width:0">'+esc(x.name)+'</span><button class="btn sm" data-act="unhidek" data-k="'+esc(x.k)+'">Réafficher</button></div>').join('')+'</details>';
 }

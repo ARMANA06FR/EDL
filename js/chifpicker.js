@@ -42,6 +42,7 @@ function cpHtml(){
   h+='<label class="f" style="margin-top:6px">Rechercher<input id="pkQ" type="search" autocomplete="off" placeholder="ex. split, plafonnier, mitigeur, peinture…"></label>';
   h+='<div class="pk-chips" id="pkChips"></div>';
   h+='<div class="pk-res" id="pkRes"></div>';
+  h+=cpFreeBlock();
   h+='<div class="act" style="margin-bottom:0"><button class="btn p sm" data-act="pkClose" id="pkDone">Terminé</button></div>';
   return h;
 }
@@ -62,7 +63,19 @@ function cpRow(g){
   return '<button type="button" class="pk-row" data-act="pkAdd" data-gi="'+gi+'"><span class="pk-t">'+esc(g.lib)+'<small>'+esc(g.cat||'')+' · '+esc(g.unit||'u')+'</small></span><span class="pk-p">'+fmtEuro(g.prix)+'</span><span class="pk-plus">'+(CP.replace?'✓':'+')+'</span></button>';
 }
 function cpFreeBlock(){
-  return '<div class="pk-pack" style="margin-top:10px"><b style="font-size:14px">Pas dans le catalogue ?</b><div class="g" style="margin-top:6px"><label class="f">Désignation<input id="pkFreeLib" value="'+esc(CP.q)+'" autocomplete="off"></label><label class="f">Prix TTC<input id="pkFreePrix" type="number" min="0" step="0.01" inputmode="decimal"></label></div><div class="act" style="margin:6px 0 0"><button class="btn sm" data-act="pkFree">Ajouter en ligne libre</button></div></div>';
+  return '<details class="pk-pack" id="pkFreeBox" style="margin:8px 0"><summary style="cursor:pointer;font-weight:700;font-size:14px">＋ Ligne libre (hors catalogue)</summary>'+
+    '<p class="lg" style="margin:6px 0 4px">'+(CP.replace?'Remplace ce poste par une désignation et un prix de ton choix.':'Ajoute une intervention qui n’existe pas dans le catalogue.')+'</p>'+
+    '<div class="g"><label class="f">Désignation<input id="pkFreeLib" autocomplete="off" placeholder="ex. Remise en état du volet"></label>'+
+    '<label class="f">Prix TTC (€)<input id="pkFreePrix" type="number" min="0" step="0.01" inputmode="decimal"></label></div>'+
+    '<div class="act" style="margin:6px 0 0"><button class="btn p sm" data-act="pkFree">'+(CP.replace?'Utiliser cette ligne libre':'Ajouter la ligne libre')+'</button></div></details>';
+}
+function cpGroupedRows(list){
+  let h='',last=null;
+  list.forEach(g=>{
+    if(g.cat!==last){last=g.cat;h+='<p class="pk-h">'+esc(g.cat||'Autres')+'</p>'}
+    h+=cpRow(g);
+  });
+  return h;
 }
 function cpPaint(){
   const el=$('#pkRes');if(!el)return;
@@ -79,24 +92,22 @@ function cpPaint(){
   }else if(CP.tab==='recent'&&!q){
     const rec=catRecentItems();
     h+=rec.length?rec.map(cpRow).join(''):'<p class="lg">Aucune intervention récente.</p>';
+  }else if(q){
+    const list=catSearch(q,{cat:CP.cat,limit:120});
+    h+=list.length?'<p class="lg" style="margin:2px 0"><b>'+list.length+'</b> résultat'+(list.length>1?'s':'')+'</p>'+list.map(cpRow).join('')
+      :'<p class="lg">Aucun poste ne correspond. Utilise « Ligne libre » juste en dessous.</p>';
   }else{
-    let list=[];
-    if(q)list=catSearch(q,{cat:CP.cat,limit:40});
-    else if(CP.cat)list=GRILLE.filter(g=>g.cat===CP.cat).sort((a,b)=>a.lib.localeCompare(b.lib,'fr')).slice(0,80);
-    if(CP.replace&&!q&&!CP.cat){
+    // rien de saisi : tout le catalogue (ou toute la catégorie choisie)
+    if(CP.replace&&!CP.cat){
       const {line}=cpFindLine(CP.replace.r,CP.replace.l);
       const sug=(line&&line.suggestions||[]).slice(0,6);
-      if(sug.length)h+='<p class="lg" style="margin:6px 0 2px"><b>Suggestions pour ce poste</b></p>'+sug.map(cpRow).join('');
-      h+='<p class="lg">Tape un mot-clé ou choisis une catégorie.</p>';
-    }else if(!q&&!CP.cat){
-      h+='<p class="lg">Tape un mot-clé (ex. « split », « plafonnier », « joint douche ») ou choisis une catégorie.</p>';
-    }else if(!list.length){
-      h+='<p class="lg">Aucun poste ne correspond. Essaie un autre mot, ou ajoute une ligne libre ci-dessous.</p>';
-    }else{
-      h+=list.map(cpRow).join('');
+      if(sug.length)h+='<p class="pk-h">Suggestions pour ce poste</p>'+sug.map(cpRow).join('');
     }
+    const order=cpCats();
+    let list=GRILLE.filter(g=>!CP.cat||g.cat===CP.cat);
+    list=list.map((g,i)=>({g,i})).sort((a,b)=>(order.indexOf(a.g.cat)-order.indexOf(b.g.cat))||a.g.lib.localeCompare(b.g.lib,'fr')).map(x=>x.g);
+    h+=CP.cat?list.map(cpRow).join(''):cpGroupedRows(list);
   }
-  if(!CP.replace&&CP.tab!=='packs')h+=cpFreeBlock();
   el.innerHTML=h;
 }
 function cpUpdateCount(){
@@ -177,8 +188,15 @@ document.addEventListener('click',e=>{
     return;
   }
   if(act==='pkFree'){
-    const lib=($('#pkFreeLib').value||'').trim()||'Intervention libre';
-    const prix=parseFloat($('#pkFreePrix').value)||0;
+    const lib=(($('#pkFreeLib')&&$('#pkFreeLib').value)||'').trim()||'Intervention libre';
+    const prix=parseFloat($('#pkFreePrix')&&$('#pkFreePrix').value)||0;
+    if(CP.replace){
+      const {line}=cpFindLine(CP.replace.r,CP.replace.l);
+      if(line){Object.assign(line,{lib,prix,unit:line.unit||'u',etat:line.etat||'BE',coef:1,typeT:1,grille:null,free:true});save()}
+      hideModal();
+      msg('Ligne libre enregistrée','ok',1500);
+      return;
+    }
     const room=cpTargetRoom();
     room.lines.push({id:S.chif.nextLineId++,lib,qty:1,unit:'u',prix,etat:'BE',coef:1,typeT:1,grille:null,free:true,srcName:'',srcObs:'',suggestions:[]});
     save();CP.count++;cpUpdateCount();
@@ -202,12 +220,24 @@ document.addEventListener('click',e=>{
   if(act==='chifChange'){chifOpenPicker(a.dataset.r,a.dataset.id);return}
 });
 document.addEventListener('input',e=>{
-  if(e.target&&e.target.id==='pkQ'){
-    CP.q=e.target.value;
+  const t=e.target;if(!t)return;
+  if(t.id==='pkQ'){
+    CP.q=t.value;
     // on tape un mot : on repasse sur la recherche (même depuis Packs / Récents)
     if(CP.q.trim()&&CP.tab!=='search'){CP.tab='search';CP.cat='';cpPaintChips()}
     cpPaint();
+    // aucun résultat : on ouvre la ligne libre avec le texte tapé
+    const box=$('#pkFreeBox'),lib=$('#pkFreeLib');
+    if(box&&lib&&CP.q.trim()&&!catSearch(CP.q,{cat:CP.cat,limit:1}).length){box.open=true;if(!lib.value||lib.dataset.auto==='1'){lib.value=CP.q;lib.dataset.auto='1'}}
+    return;
   }
+  if(t.dataset&&t.dataset.pro){
+    let p={};try{p=JSON.parse(localStorage.getItem('edl1pro')||'{}')||{}}catch(err){}
+    p[t.dataset.pro]=t.value.trim();
+    try{localStorage.setItem('edl1pro',JSON.stringify(p))}catch(err){}
+    return;
+  }
+  if(t.dataset&&t.dataset.chifdate){ensureChif();S.chif.date=t.value||'';save();return}
 });
 document.addEventListener('change',e=>{
   const t=e.target;

@@ -63,20 +63,20 @@ function renderCore(){
     </div></div>`;
     // Locataires
     if(!sO){
-      h+=`<div class="it"><div class="hd"><b>Locataire entrant</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="E" title="Ajouter un locataire entrant">+</button></span></div><div class="g">${[['ent','Nom'],['entem','E-mail'],['entte','Téléphone']].map(fld).join('')}</div>${repField('entrep','Représentant(s)')}</div>`;
+      h+=`<div class="it"><div class="hd"><b>Locataire entrant</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="E" title="Ajouter un locataire entrant">+</button><button class="mini d" data-act="delloc0" data-confirm="1" data-side="E" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></span></div><div class="g">${[['ent','Nom'],['entem','E-mail'],['entte','Téléphone']].map(fld).join('')}</div>${repField('entrep','Représentant(s)')}</div>`;
       (S.locE||[]).forEach((o,i)=>{
         const p='locE'+o.id+'.';
-        h+=`<div class="it"><div class="hd"><b>Locataire entrant ${i+2}</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="E" title="Ajouter un locataire entrant">+</button><button class="mini d" data-act="delloc" data-side="E" data-id="${o.id}" title="Retirer">×</button></span></div><div class="g"><label class="f">Nom<input data-k="${p}n" value="${esc(S.v[p+'n']||'')}"></label><label class="f">E-mail<input data-k="${p}em" value="${esc(S.v[p+'em']||'')}"></label><label class="f">Téléphone<input data-k="${p}te" value="${esc(S.v[p+'te']||'')}"></label></div>${repField(p+'rep','Représentant(s)')}</div>`;
+        h+=`<div class="it"><div class="hd"><b>Locataire entrant ${i+2}</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="E" title="Ajouter un locataire entrant">+</button><button class="mini d" data-act="delloc" data-confirm="1" data-side="E" data-id="${o.id}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></span></div><div class="g"><label class="f">Nom<input data-k="${p}n" value="${esc(S.v[p+'n']||'')}"></label><label class="f">E-mail<input data-k="${p}em" value="${esc(S.v[p+'em']||'')}"></label><label class="f">Téléphone<input data-k="${p}te" value="${esc(S.v[p+'te']||'')}"></label></div>${repField(p+'rep','Représentant(s)')}</div>`;
       });
     }
     if(!eO){
-      h+=`<div class="it"><div class="hd"><b>Locataire sortant</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="S" title="Ajouter un locataire sortant">+</button></span></div>
+      h+=`<div class="it"><div class="hd"><b>Locataire sortant</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="S" title="Ajouter un locataire sortant">+</button><button class="mini d" data-act="delloc0" data-confirm="1" data-side="S" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></span></div>
         <div class="g">${[['sor','Nom'],['sorem','E-mail'],['sorte','Téléphone']].map(fld).join('')}</div>
         <div class="g" style="margin-top:8px">${[['nadr','Nouvelle adresse'],['ncp','Code postal'],['nville','Ville']].map(fld).join('')}</div>
         ${repField('sorrep','Représentant(s)')}</div>`;
       (S.locS||[]).forEach((o,i)=>{
         const p='locS'+o.id+'.';
-        h+=`<div class="it"><div class="hd"><b>Locataire sortant ${i+2}</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="S" title="Ajouter un locataire sortant">+</button><button class="mini d" data-act="delloc" data-side="S" data-id="${o.id}" title="Retirer">×</button></span></div>
+        h+=`<div class="it"><div class="hd"><b>Locataire sortant ${i+2}</b><span class="hd-actions"><button class="mini" data-act="duploc" data-side="S" title="Ajouter un locataire sortant">+</button><button class="mini d" data-act="delloc" data-confirm="1" data-side="S" data-id="${o.id}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button></span></div>
           <div class="g"><label class="f">Nom<input data-k="${p}n" value="${esc(S.v[p+'n']||'')}"></label><label class="f">E-mail<input data-k="${p}em" value="${esc(S.v[p+'em']||'')}"></label><label class="f">Téléphone<input data-k="${p}te" value="${esc(S.v[p+'te']||'')}"></label></div>
           <div class="g" style="margin-top:8px"><label class="f">Nouvelle adresse<input data-k="${p}nadr" value="${esc(S.v[p+'nadr']||'')}"></label><label class="f">Code postal<input data-k="${p}ncp" value="${esc(S.v[p+'ncp']||'')}"></label><label class="f">Ville<input data-k="${p}nville" value="${esc(S.v[p+'nville']||'')}"></label></div>
           ${repField(p+'rep','Représentant(s)')}</div>`;
@@ -107,17 +107,17 @@ function renderCore(){
       if(x.status==='deg'){
         const ik=x.sk+'imp',ck=x.sk+'cout',imp=!!S.v[ik];
         if(imp)total+=parseFloat(S.v[ck])||0;
-        extra=`<div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:6px;width:auto"><input type="checkbox" data-act="impchk" data-k="${ik}" ${imp?'checked':''}> Imputable au locataire</label><label class="f" style="width:140px">Coût estimé (€)<input type="number" min="0" step="0.01" inputmode="decimal" data-k="${ck}" value="${esc(S.v[ck]||'')}"></label></div>`;
+        extra=`<div class="row"><label class="f imp-lab"><input type="checkbox" class="imp-chk" data-act="impchk" data-k="${ik}" ${imp?'checked':''}> Imputable au locataire</label><label class="f" style="width:140px">Coût estimé (€)<input type="number" min="0" step="0.01" inputmode="decimal" data-k="${ck}" value="${esc(S.v[ck]||'')}"></label></div>`;
       }
       const flagBadges=`${x.flag1?'<span class="badge deg">1 · À réparer</span>':''}${x.flag2?'<span class="badge deg">2 · À nettoyer</span>':''}${x.trchDiff>0?'<span class="badge deg">TrCh +'+x.trchDiff+'</span>':''}`;
       const bv=(S.baseline&&S.baseline.v)||{};
       const obsIn=x.obsKey?(bv[x.obsKey]||''):'';
       const obsOut=x.obsKey?(S.v[x.obsKey]||''):'';
       let obs='';
-      if(obsIn||obsOut){
+      if(x.obsKey&&(obsIn||obsOut||x.status!=='same')){
         obs='<div class="g" style="margin-top:6px">';
         obs+=`<label class="f">Obs. entrée<textarea disabled rows="2" style="resize:none;min-height:38px">${esc(obsIn||'—')}</textarea></label>`;
-        obs+=`<label class="f">Obs. sortie<textarea disabled rows="2" style="resize:none;min-height:38px">${esc(obsOut||'—')}</textarea></label>`;
+        obs+=`<label class="f">Obs. sortie<textarea class="ob" rows="2" data-k="${esc(x.obsKey)}" placeholder="Observation de sortie (modifiable)" style="min-height:38px">${esc(obsOut)}</textarea></label>`;
         obs+='</div>';
       }
       const trchRow=x.trchDiff>0?`<div class="g"><label class="f">TrCh entrée<input disabled value="${esc(String(x.trch1??0))}"></label><label class="f">TrCh sortie<input disabled value="${esc(String(x.trch2??0))}"></label><label class="f">Écart TrCh<input disabled value="+${esc(String(x.trchDiff))}"></label></div>`:'';
@@ -181,9 +181,10 @@ function renderCore(){
     if(r.t==='wc'){
       h+=wcCard(r.id);
       h+=sanItem('wcs'+r.id+'.','Lave-main',SC_LAV,'',r.id);
-      const sanEx=Array.isArray(S.san&&S.san[r.id])?S.san[r.id]:[];sanEx.forEach(eid=>{h+=sanItem('sn'+r.id+'.x'+eid+'.','Lave-main',SC_LAV,`<button class="mini d" data-act="delsan" data-r="${r.id}" data-id="${eid}" title="Retirer">×</button>`,r.id)});
+      const sanEx=Array.isArray(S.san&&S.san[r.id])?S.san[r.id]:[];sanEx.forEach(eid=>{h+=sanItem('sn'+r.id+'.x'+eid+'.','Lave-main',SC_LAV,`<button class="mini d" data-act="delsan" data-confirm="1" data-r="${r.id}" data-id="${eid}" title="Supprimer ce bloc" aria-label="Supprimer ce bloc">×</button>`,r.id)});
     }
     if(r.t==='sdb'||r.t==='wc')h+=`<div class="act"><input id="xn" placeholder="Nouvelle ligne (ex. Rosier, Store…)" style="flex:1"><button class="btn sm" data-act="addx" data-r="${r.id}">Ajouter une ligne</button></div>`;
+    h+=hiddenPanel(r);
     h+=photoBlock(r.id);
     h+=`<div class="act"><button class="btn ${S.v[r.id+'.done']?'p':''} sm" data-act="donebtn" data-r="${r.id}">${S.v[r.id+'.done']?'✓ Pièce terminée':'Marquer la pièce comme terminée'}</button></div>`;
     h+=`<h3>Ajouter une pièce</h3><div class="act"><select id="nt" style="width:auto">${Object.entries(TPL).map(([k,v])=>`<option value="${k}">${v.l}</option>`).join('')}</select><button class="btn sm" data-act="add">Ajouter</button><button class="btn d sm" data-act="del" data-r="${r.id}">Supprimer cette pièce</button></div>`;

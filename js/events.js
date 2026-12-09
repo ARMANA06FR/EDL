@@ -2,6 +2,13 @@
 document.addEventListener('click',e=>{
   const tb=e.target.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;render();scrollTo(0,0);save();return}
   const actEl=e.target.closest('[data-act]');
+  // Sécurité : les boutons de suppression (data-confirm) demandent une seconde pression
+  if(actEl&&actEl.dataset.confirm&&actEl.dataset.ok!=='1'){
+    const old=actEl.textContent;
+    actEl.dataset.ok='1';actEl.textContent='Supprimer ?';actEl.classList.add('armed');
+    setTimeout(()=>{if(actEl.isConnected){actEl.dataset.ok='';actEl.textContent=old;actEl.classList.remove('armed')}},4000);
+    return;
+  }
   if(actEl){
     const act=actEl.dataset.act;
     if(act==='goHome'){S.tab='home';render();scrollTo(0,0);save();return}
@@ -172,6 +179,25 @@ document.addEventListener('click',e=>{
     if(d.side==='E'){(S.locE=S.locE||[]).push({id});}
     else{(S.locS=S.locS||[]).push({id});}
     render();save();return;
+  }
+  if(d.act==='delloc0'){
+    // Supprime le bloc principal : le locataire suivant (s'il existe) prend sa place, sinon le bloc est vidé
+    const E=d.side==='E';
+    const list=E?(S.locE=S.locE||[]):(S.locS=S.locS||[]);
+    const map=E?[['ent','n'],['entem','em'],['entte','te'],['entrep','rep']]:[['sor','n'],['sorem','em'],['sorte','te'],['sorrep','rep'],['nadr','nadr'],['ncp','ncp'],['nville','nville']];
+    const first=list[0];
+    if(first){const p=(E?'locE':'locS')+first.id+'.';map.forEach(([mk,sk])=>{S.v[mk]=S.v[p+sk]||'';delete S.v[p+sk]});list.shift()}
+    else map.forEach(([mk])=>{S.v[mk]=''});
+    render();save();return;
+  }
+  if(d.act==='hidek'){S.v[d.k+'hide']=true;render();save();msg('Bloc supprimé — récupérable via « Blocs supprimés » en bas de la pièce','ok',3500);return}
+  if(d.act==='unhidek'){delete S.v[d.k+'hide'];render();save();msg('Bloc réaffiché','ok');return}
+  if(d.act==='dupiv'){
+    const i=S.iv.findIndex(r=>r.id===d.r);if(i<0)return;
+    const id='i'+Date.now()+Math.floor(Math.random()*100);
+    S.iv.splice(i+1,0,{id});
+    ['p','d','n','s','a','b','1','2'].forEach(sx=>{const v=S.v['iv'+d.r+sx];if(v!==undefined&&v!=='')S.v['iv'+id+sx]=v});
+    render();save();msg('Bloc dupliqué (sans les photos)','ok');return;
   }
   if(d.act==='delloc'){
     if(d.side==='E')S.locE=(S.locE||[]).filter(x=>x.id!==d.id);

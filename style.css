@@ -288,3 +288,9 @@ a:focus-visible,.skip-link:focus{outline:2px solid var(--acc);outline-offset:2px
 .cl-vet.full{background:#fbe4e6;color:#bf2d39}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cl-vet{background:#1e3d28;color:#a8d4b4}:root:not([data-theme="light"]) .cl-vet.full{background:#46232a;color:#ffb3ba}}
 :root[data-theme="dark"] .cl-vet{background:#1e3d28;color:#a8d4b4}:root[data-theme="dark"] .cl-vet.full{background:#46232a;color:#ffb3ba}
+
+/* ===== Corrections : case « imputable » compacte, bouton de suppression armé ===== */
+.f.imp-lab{flex-direction:row;align-items:center;gap:6px;width:auto;font-size:13px;margin:0}
+input.imp-chk[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0;flex:none}
+.mini.armed{width:auto;padding:0 12px;background:var(--hst);border-color:var(--hst);color:#fff}
+.pk-h{margin:10px 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}

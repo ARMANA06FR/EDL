@@ -243,6 +243,7 @@ function collectTrchLines(){
     const defs=TPL[r.t]?TPL[r.t].i:[];
     defs.forEach((x,i)=>{
       const k=r.id+'.t'+i;
+      if(S.v[k+'hide'])return;
       const t1=parseInt(bv[k+'t'])||0,t2=parseInt(S.v[k+'t'])||0;
       const d=t2-t1;
       if(d>0)out.push({roomLabel:r.n,name:x[0],qty:d,sk:k+'s'});
@@ -422,6 +423,14 @@ function chifGuideStats(){
   const nNoPrice=S.chif.rooms.reduce((n,r)=>n+r.lines.filter(l=>!(+l.prix>0)).length,0);
   return {deg:deg.length,imputables:imputables.length,nonCoches:nonCoches.length,nLines,nNeedSug,nNoPrice,ttc:chifTotal()};
 }
+function todayISO(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function chifPro(){
+  try{const p=JSON.parse(localStorage.getItem('edl1pro')||'{}')||{};return {nom:p.nom||'',prenom:p.prenom||'',siret:p.siret||''}}
+  catch(e){return {nom:'',prenom:'',siret:''}}
+}
+function chifFmtSiret(v){const d=String(v||'').replace(/\D/g,'');return d.length===14?d.replace(/^(\d{3})(\d{3})(\d{3})(\d{5})$/,'$1 $2 $3 $4'):String(v||'')}
+function chifDocDate(){ensureChif();return S.chif.date||todayISO()}
+function chifFmtDate(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:String(iso||'')}
 function chifMontant(l){return (+l.qty||0)*(+l.prix||0)*(+l.coef||0)}
 function chifNeedsAttention(l){return !(+l.prix>0)||(!l.grille&&!l.free)}
 /* Création d'une ligne depuis un poste du catalogue (une seule règle pour tous les ajouts manuels) */
@@ -478,6 +487,15 @@ function renderChif(){
   h+='<div class="f"><span>Durée d’occupation</span><div style="color:var(--ink);font-weight:600">'+esc(occLabel)+'</div></div>';
   h+='</div></div>';
 
+  // ----- Informations du document exporté (identité professionnelle + date) -----
+  const pro=chifPro();
+  h+='<details class="it"'+(pro.nom||pro.prenom||pro.siret?'':' open')+'><summary><b>Document exporté : mes informations et la date</b></summary>';
+  h+='<div class="g" style="margin-top:8px"><label class="f">Nom<input data-pro="nom" autocomplete="family-name" value="'+esc(pro.nom)+'"></label>';
+  h+='<label class="f">Prénom<input data-pro="prenom" autocomplete="given-name" value="'+esc(pro.prenom)+'"></label>';
+  h+='<label class="f">N° SIRET<input data-pro="siret" inputmode="numeric" autocomplete="off" placeholder="14 chiffres" value="'+esc(pro.siret)+'"></label>';
+  h+='<label class="f">Date du chiffrage<input type="date" data-chifdate="1" value="'+esc(chifDocDate())+'"></label></div>';
+  h+='<p class="lg" style="margin:6px 0 0">Nom, prénom et SIRET sont mémorisés sur cet appareil et repris sur chaque document. La date est celle du jour par défaut ; modifie-la si besoin.</p></details>';
+
   if(!S.chif.rooms.length){
     h+='<p class="lg">Aucune ligne pour l’instant.</p>';
   }
@@ -528,7 +546,7 @@ function renderChif(){
 
   // ----- Totaux -----
   const ttc=chifTotal(),ht=ttc/1.2,tva=ttc-ht;
-  h+='<div class="it filled" style="position:sticky;bottom:8px;z-index:2;box-shadow:0 -4px 16px rgba(0,0,0,.06)"><div class="g">';
+  h+='<div class="it filled"><div class="g">';
   h+='<div class="f"><span>Total H.T.</span><div style="font-weight:600" id="ct-ht">'+fmtEuro(ht)+'</div></div>';
   h+='<div class="f"><span>TVA 20 %</span><div id="ct-tva">'+fmtEuro(tva)+'</div></div>';
   h+='<div class="f"><span>Montant TTC</span><div style="font-weight:800;font-size:18px;color:var(--acc)" id="ct-ttc">'+fmtEuro(ttc)+'</div></div>';
@@ -540,6 +558,32 @@ function renderChif(){
   h+='</div></div>';
   h+='<p class="lg">Prix catalogue TTC · HT = TTC ÷ 1,20. « Vétusté appliquée » : la part à charge dépend de l’état à l’entrée et de la durée d’occupation ; « Passer à 100 % » pour une dégradation. « × » retire la ligne du total.</p>';
   return h;
+}
+function chifLegendHtml(){
+  const row=(a,b)=>'<tr><td style="width:26%;font-weight:600">'+a+'</td><td>'+b+'</td></tr>';
+  return '<h2>Légende</h2>'+
+  '<p style="font-size:12.5px">Ce document chiffre les remises en état imputables au locataire sortant, relevées en comparant l’état des lieux d’entrée et l’état des lieux de sortie. Les prix sont ceux de la grille forfaitaire de référence : fournitures et main-d’œuvre comprises.</p>'+
+  '<h3 style="font-size:14px;margin:12px 0 2px">Colonnes du tableau</h3><table style="font-size:12px">'+
+  row('Désignation','Intervention chiffrée (poste du catalogue ou ligne libre).')+
+  row('Qté · Unité','Quantité et unité : <b>u</b> = unité ou forfait · <b>m²</b> = mètre carré · <b>ml</b> = mètre linéaire · <b>m³</b> = mètre cube.')+
+  row('Prix TTC','Prix unitaire toutes taxes comprises.')+
+  row('État entrée','État du poste constaté à l’entrée, utilisé pour calculer la vétusté : <b>NF</b> neuf · <b>BE</b> bon état · <b>EU</b> état d’usage. Un tiret (—) signifie que la vétusté n’est pas appliquée.')+
+  row('Coef.','Part du prix laissée à la charge du locataire : 1 = 100 %, 0,45 = 45 %.')+
+  row('Montant TTC','Quantité × Prix TTC × Coef.')+
+  row('T','Type de ligne : <b>1</b> = dégradation, nettoyage ou élément manquant, imputé à 100 % ; <b>2</b> = usure normale, la vétusté est déduite.')+
+  '</table>'+
+  '<h3 style="font-size:14px;margin:12px 0 2px">Termes utilisés</h3><table style="font-size:12px">'+
+  row('Vétusté','Dépréciation normale d’un équipement ou d’un revêtement due à son âge et à son usage. Elle n’est pas imputable au locataire : elle est déduite du prix.')+
+  row('Dégradation','Détérioration allant au-delà de l’usure normale (casse, trou, brûlure, tache, manque…). Elle est imputée à 100 % (T = 1).')+
+  row('Franchise','Durée initiale pendant laquelle aucune vétusté n’est déduite : le poste est imputé à 100 %.')+
+  row('Abattement annuel','Pourcentage retiré chaque année après la franchise.')+
+  row('Taux résiduel','Part minimale qui reste à la charge du locataire, même au-delà de la durée de vie du poste.')+
+  row('Calcul de la vétusté','Âge du poste = âge à l’entrée (NF : 0 · BE : un tiers de la durée de vie · EU : deux tiers) + temps d’occupation. Part à charge = 100 % jusqu’à la franchise, puis 100 % − (âge − franchise) × abattement annuel, sans descendre sous le taux résiduel.')+
+  row('Temps d’occupation','Durée entre la date d’entrée et la date de sortie du locataire.')+
+  row('TrCh','Trous de chevilles et de fixations constatés en plus par rapport à l’état des lieux d’entrée.')+
+  row('H.T. · TVA · TTC','Hors taxes · taxe sur la valeur ajoutée (20 %) · toutes taxes comprises (H.T. = TTC ÷ 1,20).')+
+  row('EDL','État des lieux.')+
+  '</table>';
 }
 function chifBuildDoc(){
   ensureChif();
@@ -557,17 +601,23 @@ function chifBuildDoc(){
     tables+='</table>';
   });
   const ht=totalTTC/1.2,tva=totalTTC-ht;
+  const pro=chifPro(),proName=[pro.prenom,pro.nom].filter(Boolean).join(' ');
+  const proRows='<tr><td>Établi par</td><td>'+esc(proName||'—')+'</td><td>N° SIRET</td><td>'+esc(chifFmtSiret(pro.siret)||'—')+'</td></tr>'+
+    '<tr><td>Date du chiffrage</td><td colspan="3">'+esc(chifFmtDate(chifDocDate()))+'</td></tr>';
+  const legend=chifLegendHtml();
   const body='<div class="hdband" style="display:flex;align-items:center;gap:16px"><img src="'+LOGO_SRC+'" alt="EDL 06 IMMO" style="width:72px;height:72px;object-fit:contain;background:#fff;border-radius:10px;padding:4px;flex:none"><div><span class="brand">EDL 06 IMMO</span><span class="sub">Chiffrage – État des lieux de sortie</span></div></div>'+
   '<table><tr><td>Client</td><td>'+esc(S.v.client||'')+'</td><td>Temps d’occupation</td><td>'+esc(temps)+'</td></tr>'+
   '<tr><td>Sortant</td><td>'+esc(S.v.sor||'')+'</td><td>N° RDV</td><td>'+esc(S.v.rdv||'')+'</td></tr>'+
   '<tr><td>Adresse</td><td colspan="3">'+esc(S.v.adr||'')+'</td></tr>'+
-  '<tr><td>Date entrée</td><td>'+esc(S.v.dent||'')+'</td><td>Date sortie</td><td>'+esc(S.v.date||'')+'</td></tr></table>'+
+  '<tr><td>Date entrée</td><td>'+esc(S.v.dent||'')+'</td><td>Date sortie</td><td>'+esc(S.v.date||'')+'</td></tr>'+
+  proRows+'</table>'+
   tables+
   '<table><tr><td><b>Total H.T.</b></td><td style="text-align:right">'+ht.toFixed(2)+' €</td></tr>'+
   '<tr><td>TVA 20 %</td><td style="text-align:right">'+tva.toFixed(2)+' €</td></tr>'+
   '<tr><td><b>Montant TTC</b></td><td style="text-align:right"><b>'+totalTTC.toFixed(2)+' €</b></td></tr></table>'+
-  '<p style="font-size:12px;color:#5d6d76;margin-top:16px">Après comparaison entre état des lieux d’entrée et de sortie. Dégradations imputables au locataire sortant, après abattement de la vétusté. Imputation selon la grille forfaitaire de référence 2026.</p>';
-  return '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chiffrage — EDL 06 IMMO</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{font:14px/1.4 system-ui,sans-serif;margin:20px;color:#17252d;max-width:900px}table{border-collapse:separate;border-spacing:0 6px;width:100%;margin:6px 0 16px;font-size:13px}td,th{border:1px solid #e2e6e8;padding:7px 9px;text-align:left;vertical-align:top}th{background:#eef3f5;font-weight:600}h2{margin:20px 0 4px;font-size:17px}.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:18px 22px;margin-bottom:14px}.hdband .brand{font-weight:800;font-size:22px;letter-spacing:.06em;display:block}.hdband .sub{font-size:13px;opacity:.9}@media print{body{margin:8mm}}</style><body>'+body;
+  '<p style="font-size:12px;color:#5d6d76;margin-top:16px">Après comparaison entre état des lieux d’entrée et de sortie. Dégradations imputables au locataire sortant, après abattement de la vétusté. Imputation selon la grille forfaitaire de référence 2026.</p>'+
+  legend;
+  return '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chiffrage — EDL 06 IMMO</title><style>*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}body{font:14px/1.4 system-ui,sans-serif;margin:20px;color:#17252d;max-width:900px}table{border-collapse:separate;border-spacing:0 6px;width:100%;margin:6px 0 16px;font-size:13px}td,th{border:1px solid #e2e6e8;padding:7px 9px;text-align:left;vertical-align:top}th{background:#eef3f5;font-weight:600}h2{margin:20px 0 4px;font-size:17px}.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:18px 22px;margin-bottom:14px}.hdband .brand{font-weight:800;font-size:22px;letter-spacing:.06em;display:block}.hdband .sub{font-size:13px;opacity:.9}@media print{body{margin:8mm}tr{break-inside:avoid}h2,h3{break-after:avoid}}</style><body>'+body+'</body></html>';
 }
 function chifExportDoc(){
   const doc=chifBuildDoc();

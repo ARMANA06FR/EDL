@@ -36,6 +36,7 @@ function compareList(){
     const t1=flagBase?(parseInt(bv[flagBase+'t'])||0):0;
     const t2=flagBase?(parseInt(S.v[flagBase+'t'])||0):0;
     const trchDiff=Math.max(0,t2-t1);
+    if(flagBase&&S.v[flagBase+'hide'])return;
     if(!s1&&!s2&&!flag1&&!flag2&&trchDiff<=0)return;
     let status='same';
     if(s1!==s2){
@@ -56,7 +57,7 @@ function compareList(){
       (Array.isArray(S.san&&S.san[r.id])?S.san[r.id]:[]).forEach(eid=>{const k='sn'+r.id+'.x'+eid+'.';const nm=(S.v[k+'nm']||'').trim()||'Lavabo';add(r.n,nm,k+'s',k+'b',k)});
       // Bloc WC éventuellement présent dans une SDB
       const kg='wcg'+r.id+'.';
-      if(WCF.some((c,j)=>bv[kg+j]||S.v[kg+j])||S.v[kg+'1']||S.v[kg+'2']){
+      if(!S.v[kg+'hide']&&(WCF.some((c,j)=>bv[kg+j]||S.v[kg+j])||S.v[kg+'1']||S.v[kg+'2'])){
         // état synthétique : pire composant
         let worst1='',worst2='',w1=-1,w2=-1;
         WCF.forEach((c,j)=>{
@@ -75,8 +76,8 @@ function compareList(){
     }
     if(r.t==='wc'){
       const kg='wcg'+r.id+'.';
-      WCF.forEach((c,j)=>add(r.n,c,kg+j,kg+'b',null));
-      if(S.v[kg+'1']||S.v[kg+'2']){
+      if(!S.v[kg+'hide'])WCF.forEach((c,j)=>add(r.n,c,kg+j,kg+'b',null));
+      if(!S.v[kg+'hide']&&(S.v[kg+'1']||S.v[kg+'2'])){
         const nm=(S.v[kg+'nm']||'').trim()||'WC';
         let worst1='',worst2='',w1=-1,w2=-1;
         WCF.forEach((c,j)=>{
@@ -230,7 +231,7 @@ function renderHome(){
 
   // Prochaine section à faire (pour CTA)
   const sequence=[];
-  sequence.push(['gen','Présentation & parties']);
+  sequence.push(['gen','Identité & RDV']);
   sequence.push(['cpt','Compteurs']);
   sequence.push(['equi','Équipements']);
   S.rooms.forEach(r=>sequence.push([r.id,r.n||'Pièce']));
@@ -271,7 +272,7 @@ function renderHome(){
     const bits=[];
     if(S.v.sensE||S.v.sensS)bits.push(sens);
     if((S.v.client||'').trim())bits.push('client');
-    h+=checklistItem('gen','Présentation & parties',bits.join(' · ')||'Type, client, RDV, locataires',st);
+    h+=checklistItem('gen','Identité & RDV',bits.join(' · ')||'Type, client, RDV, locataires',st);
   }
   // 2. Compteurs
   h+=checklistItem('cpt','Compteurs',(S.cp||[]).length?((S.cp.length)+' compteur'+(S.cp.length>1?'s':'')):'Eau, électricité, gaz…',sectionStatus('cpt'));
