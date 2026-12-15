@@ -181,6 +181,7 @@ async function exportAllPhotos(){
   const total=groups.reduce((n,k)=>n+S.ph[k].length,0);
   if(!total){msg('Aucune photo à exporter','warn');return}
   _phZipBusy=true;
+  msg('Préparation du ZIP… 0/'+total,'info',8000);
   try{
     const used=new Set(),entries=[];let done=0,gi=0;
     for(const id of groups){
@@ -193,36 +194,67 @@ async function exportAllPhotos(){
         while(used.has(name.toLowerCase()))name=name.replace(/\.jpg$/,'_bis.jpg');
         used.add(name.toLowerCase());
         try{entries.push({name,u8:await dataUrlToU8(S.ph[id][i])})}catch(e){console.warn('photo ignorée',name,e)}
-        done++;if(done%5===0||done===total)msg('Préparation du ZIP… '+done+'/'+total,'info',1500);
+        done++;if(done%3===0||done===total)msg('Préparation du ZIP… '+done+'/'+total,'info',2000);
         await new Promise(r=>setTimeout(r,0)); // laisse l'écran respirer
       }
     }
-    if(!entries.length){msg('Export impossible','err');return}
+    if(!entries.length){msg('Export impossible — aucune photo lisible','err');return}
     const blob=new Blob([zipStoreFiles(entries)],{type:'application/zip'});
     const base=_phSafe([S.v.adr,S.v.date].filter(Boolean).join(' '))||'etat-des-lieux';
     const zipName='Photos_EDL_'+base.replace(/\s+/g,'_').slice(0,60)+'.zip';
     const sizeLab=fmtBytes(blob.size);
-    // iOS : les téléchargements de fichiers « blob » sont bloqués en appli installée → feuille de partage
-    const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    const share=async()=>{
-      const zfile=new File([blob],zipName,{type:'application/zip'});
+    const zfile=new File([blob],zipName,{type:'application/zip'});
+    // 1) Partage natif (iOS / Android / desktop qui le supportent) — le plus fiable sur mobile
+    try{
       if(navigator.canShare&&navigator.canShare({files:[zfile]})){
         await navigator.share({files:[zfile],title:'Photos EDL',text:entries.length+' photos (ZIP)'});
-        return true;
+        msg('ZIP prêt — '+entries.length+' photos ('+sizeLab+')','ok',4500);
+        return;
       }
-      return false;
-    };
-    const download=()=>{
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=zipName;
-      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-    };
+    }catch(e){
+      if(e&&e.name==='AbortError')return; // utilisateur a annulé
+      console.warn('share zip',e);
+    }
+    // 2) File System Access API (Chrome / Edge / Android Chrome)
     try{
-      if(ios&&await share()){msg('ZIP prêt — '+entries.length+' photos ('+sizeLab+')','ok');return}
-    }catch(e){if(e&&e.name==='AbortError')return;console.warn('share zip',e)}
-    download();
-    msg('ZIP téléchargé — '+entries.length+' photos ('+sizeLab+')','ok',4500);
-  }catch(e){console.warn('export photos',e);msg('Export des photos impossible','err')}
-  finally{_phZipBusy=false}
+      if(typeof window.showSaveFilePicker==='function'){
+        const handle=await window.showSaveFilePicker({
+          suggestedName:zipName,
+          types:[{description:'Archive ZIP',accept:{'application/zip':['.zip']}}]
+        });
+        const writable=await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        msg('ZIP enregistré — '+entries.length+' photos ('+sizeLab+')','ok',4500);
+        return;
+      }
+    }catch(e){
+      if(e&&e.name==='AbortError')return;
+      console.warn('saveFilePicker zip',e);
+    }
+    // 3) Téléchargement classique <a download>
+    const url=URL.createObjectURL(blob);
+    try{
+      const a=document.createElement('a');
+      a.href=url;a.download=zipName;a.rel='noopener';
+      a.style.display='none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      msg('ZIP téléchargé — '+entries.length+' photos ('+sizeLab+')','ok',5000);
+    }catch(e){
+      console.warn('download zip',e);
+      // 4) Dernier recours : lien manuel cliquable dans le message
+      msg('ZIP prêt — <a href="'+url+'" download="'+zipName+'" style="color:inherit;text-decoration:underline;font-weight:600">appuie ici pour télécharger</a> ('+entries.length+' photos, '+sizeLab+')','ok',20000);
+      return; // ne pas révoquer l'URL tout de suite
+    }
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+  }catch(e){
+    console.warn('export photos',e);
+    msg('Export des photos impossible','err');
+  }finally{
+    _phZipBusy=false;
+  }
 }
 async function savePhotoToDevice(dataUrl,filename){
   filename=filename||('EDL_photo_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.jpg');

@@ -21,7 +21,7 @@ document.addEventListener('click',e=>{
   }
   const b=e.target.closest('.c');
   if(b && !b.dataset.act){const k=b.dataset.k;
-    if(b.dataset.t){S.v[k]=!S.v[k];b.classList.toggle('on',!!S.v[k]);if(k==='sensE'||k==='sensS')render()}
+    if(b.dataset.t){S.v[k]=!S.v[k];b.classList.toggle('on',!!S.v[k]);if(k==='sensE'||k==='sensS'){if(!S.v.sensS){Object.keys(S.v).forEach(kk=>{if(/(^|\.)[12]$/.test(kk))delete S.v[kk]})}render()}}
     else if(b.dataset.multi==='1'||MULTI_KEYS.has(k)){
       // Sélection multiple : bascule la valeur dans un tableau
       let arr=multiVal(k);

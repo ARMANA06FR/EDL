@@ -98,6 +98,8 @@ function applyImport(j,mode,keepStates){
         // Conserver états/observations, seulement décocher « terminé »
         Object.keys(S.v).forEach(k=>{if(/\.done$/.test(k))delete S.v[k]});
       }
+      // Flags « à réparer / à nettoyer » : réservés à la sortie — toujours effacés pour une entrée
+      Object.keys(S.v).forEach(k=>{if(/(^|\.)[12]$/.test(k))delete S.v[k]});
       S.baseline=null;S.chif=null;
       delete S.v.rdv;delete S.v.date;delete S.v.heure;delete S.v.heurefin;delete S.v.dent;delete S.v.com;
       delete S.v.net;delete S.v.netgb;
