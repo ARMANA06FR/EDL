@@ -53,10 +53,28 @@ function recap(){
   const bandEnd=h.indexOf('</div></div></div>')+18;
   return h.slice(0,bandEnd)+(sum?`<div class="sum">${sum}</div>`:'')+h.slice(bandEnd);
 }
+function edlHeaderLine(){
+  const typ=S.v.sensE&&S.v.sensS?'Entrant-Sortant':(S.v.sensE?'Entrant':(S.v.sensS?'Sortant':'EDL'));
+  const names=[];
+  const push=n=>{n=(n||'').trim();if(n&&!names.includes(n))names.push(n)};
+  if(S.v.sensS||(!S.v.sensE&&!S.v.sensS)){push(S.v.sor);(S.locS||[]).forEach(o=>push(S.v['locS'+o.id+'.n']))}
+  if(S.v.sensE||(!S.v.sensE&&!S.v.sensS)){push(S.v.ent);(S.locE||[]).forEach(o=>push(S.v['locE'+o.id+'.n']))}
+  const parts=[
+    S.v.rdv&&('N° RDV '+String(S.v.rdv).trim()),
+    typ,
+    names.length?names.join(', '):'',
+    S.v.date?fmtDate(S.v.date):''
+  ].filter(Boolean);
+  let s=parts.join(' · ');
+  // Une ligne d'en-tête A4 : laisser de la place au n° de page à droite
+  if(s.length>95)s=s.slice(0,92).replace(/\s+\S*$/,'')+'…';
+  return s;
+}
 function buildDoc(opts){
   opts=opts||{};
   const mode=opts.mode==='light'?'light':'full';
   const light=mode==='light';
+  const forPrint=!!opts.forPrint; // true = export PDF (en-tête + pagination @page)
   let h=recap();
   // Mode léger : limiter le nombre de photos affichées par bloc pour un PDF plus léger
   if(light){
@@ -101,19 +119,13 @@ img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-
 .docmeta{font-size:11.5px;color:#5d6d76;margin:0 0 10px}
 .badge-mode{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eef3f5;color:#334;margin-left:6px;vertical-align:middle}
 .footer-note{margin-top:22px;padding-top:10px;border-top:1px solid #e2e6e8;font-size:11px;color:#5d6d76;page-break-inside:avoid}
-/* En-tête écran (HTML) */
-.runhdr{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11.5px;color:#334;border-bottom:1px solid #e2e6e8;padding:6px 0 8px;margin:0 0 12px;page-break-inside:avoid}
-.runhdr .rh-left{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.runhdr .rh-right{flex:0 0 auto;font-variant-numeric:tabular-nums;color:#5d6d76}
-.runhdr-fixed{display:none}
-/* Impression : marge haute pour l'en-tête de page + numéros via @page */
-/* @page (marges + en-tête + n° de page) injecté dynamiquement via pageMarginCss */
+/* @page de base (HTML). En PDF, pageCss redéfinit @page avec en-tête + pagination */
+${forPrint?'':'@page{size:A4;margin:12mm 10mm 14mm 10mm}'}
 @media print{
   body{margin:0;padding:0;max-width:none}
   .hdband{border-radius:8px}
   a{color:inherit;text-decoration:none}
-  /* En-tête écran masqué ; le fixe sert de secours si @page margin boxes absentes */
-  .runhdr:not(.runhdr-fixed),.docmeta{display:none!important}
+  .docmeta{display:none}
   /* Flex + photos : éviter rotations fantômes à l'impression */
   .ph-figs,.photos{display:block;line-height:0}
   .ph-fig{display:inline-block;vertical-align:top;line-height:1.3;margin:0 8px 10px 0}
@@ -121,60 +133,43 @@ img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-
 }
 `.replace(/\n/g,'');
 
-  // En-tête de page : RDV · type · locataire(s) · date
-  const typHdr=S.v.sensE&&S.v.sensS?'Entrant-Sortant':(S.v.sensE?'Entrant':(S.v.sensS?'Sortant':'EDL'));
-  const locNames=[];
-  const pushLoc=n=>{n=(n||'').trim();if(n&&!locNames.includes(n))locNames.push(n)};
-  if(S.v.sensS){pushLoc(S.v.sor);(S.locS||[]).forEach(o=>pushLoc(S.v['locS'+o.id+'.n']))}
-  if(S.v.sensE){pushLoc(S.v.ent);(S.locE||[]).forEach(o=>pushLoc(S.v['locE'+o.id+'.n']))}
-  // Si aucun sens coché, prendre tous les noms connus
-  if(!S.v.sensE&&!S.v.sensS){pushLoc(S.v.sor);pushLoc(S.v.ent);(S.locS||[]).forEach(o=>pushLoc(S.v['locS'+o.id+'.n']));(S.locE||[]).forEach(o=>pushLoc(S.v['locE'+o.id+'.n']))}
-  const hdrParts=[
-    S.v.rdv&&('N° RDV '+String(S.v.rdv).trim()),
-    typHdr,
-    locNames.length?locNames.join(', '):'',
-    S.v.date?fmtDate(S.v.date):''
+  // En-tête HTML simple (sans n° de page — réservé au PDF)
+  const metaBits=[
+    S.v.rdv&&('N° RDV '+S.v.rdv),
+    S.v.date&&('Date '+fmtDate(S.v.date)),
+    S.v.ville||S.v.adr||''
   ].filter(Boolean);
-  const hdrLeft=hdrParts.join(' · ')||title;
-  // Échapper pour content:"..." en CSS
-  const cssStr=s=>String(s||'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r?\n/g,' ');
-  /*
-   * Pagination : les compteurs CSS page/pages ne fonctionnent QUE dans les
-   * boîtes de marge @page (@top-right / @bottom-right). Sur un élément HTML
-   * (même position:fixed) Chrome/Safari affichent 0/0 — d'où le bug précédent.
-   */
-  const pageMarginCss=
-    '@page{'
-    +'size:A4;'
-    +'margin:15mm 10mm 16mm 10mm;'
-    +'@top-left{'
-    +'content:"'+cssStr(hdrLeft)+'";'
-    +'font-size:8.5pt;color:#333;'
-    +'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
-    +'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
-    +'vertical-align:middle;'
-    +'}'
-    +'@top-right{'
-    +'content:counter(page) " / " counter(pages);'
-    +'font-size:8.5pt;color:#333;'
-    +'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
-    +'font-variant-numeric:tabular-nums;'
-    +'vertical-align:middle;'
-    +'}'
-    +'}';
-  // Bandeau fixe : TEXTE seul, sans compteur (secours si @top-left absent)
-  const fixedHdrCss='@media print{'
-    +'.runhdr-fixed{position:fixed;top:0;left:0;right:0;height:9mm;display:flex!important;align-items:center;'
-    +'padding:0 10mm;font-size:8.5pt;color:#333;background:#fff;z-index:9999;'
-    +'border-bottom:0.3pt solid #ccc;box-sizing:border-box}'
-    +'.runhdr-fixed .rh-left{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:22mm}'
-    +'.runhdr-fixed .rh-right{display:none!important}'
-    +'}';
-  const runhdr='<div class="runhdr"><div class="rh-left">'+esc(hdrLeft)+(light?' <span class="badge-mode">photos limitées</span>':'')+'</div><div class="rh-right"></div></div>'
-    +'<div class="runhdr runhdr-fixed" aria-hidden="true"><div class="rh-left">'+esc(hdrLeft)+'</div><div class="rh-right"></div></div>';
-  const footer='<div class="footer-note">Document généré par EDL 06 IMMO — '+esc(title)+' — '+esc(new Date().toLocaleString('fr-FR'))+'. Les couleurs d’état sont intentionnelles à l’impression.</div>';
+  const meta=`<p class="docmeta">${esc(metaBits.join(' · '))}${light?'<span class="badge-mode">photos limitées</span>':''}</p>`;
+  const footer=`<div class="footer-note">Document généré par EDL 06 IMMO — ${esc(title)} — ${esc(new Date().toLocaleString('fr-FR'))}. Les couleurs d’état sont intentionnelles à l’impression.</div>`;
 
-  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+pageMarginCss+fixedHdrCss+'</style></head><body>'+runhdr+h+footer+'</body></html>';
+  // Pagination PDF uniquement : boîtes de marge CSS (pas d'élément HTML fixe → pas de 0/0 ni de chevauchement)
+  let pageCss='';
+  if(forPrint){
+    const cssStr=s=>String(s||'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r?\n/g,' ');
+    const hdr=cssStr(edlHeaderLine());
+    pageCss=
+      '@page{'
+      +'size:A4;'
+      +'margin:16mm 12mm 14mm 12mm;'
+      +'@top-left{'
+      +'content:"'+hdr+'";'
+      +'font-size:8pt;color:#333;'
+      +'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+      +'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+      +'vertical-align:middle;'
+      +'}'
+      +'@top-right{'
+      +'content:counter(page) " / " counter(pages);'
+      +'font-size:8pt;color:#333;'
+      +'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+      +'font-variant-numeric:tabular-nums;'
+      +'vertical-align:middle;'
+      +'white-space:nowrap;'
+      +'}'
+      +'}';
+  }
+
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+pageCss+'</style></head><body>'+meta+h+footer+'</body></html>';
 }
 function safeFilePart(s){return String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim()}
 function docTitle(){
@@ -198,7 +193,7 @@ function defaultLibName(){
   return rest||'';
 }
 const doExportHtml=async(mode)=>{
-  await prepHash();const doc=buildDoc({mode:mode||'full'}),name=docName('html',mode||'full');DOC_HASH=null;
+  await prepHash();const doc=buildDoc({mode:mode||'full',forPrint:false}),name=docName('html',mode||'full');DOC_HASH=null;
   const blob=new Blob([doc],{type:'text/html'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
 };
@@ -207,7 +202,7 @@ async function openPrintPdf(mode){
   mode=mode==='light'?'light':'full';
   const w=window.open('','_blank');
   await prepHash();
-  const html=buildDoc({mode});DOC_HASH=null;
+  const html=buildDoc({mode,forPrint:true});DOC_HASH=null;
   const afterPrintHint=()=>msg(mode==='light'
     ?'PDF léger : dans la boîte d’impression, choisis « Enregistrer au format PDF ». Nom suggéré : '+docName('pdf','light')
     :'PDF complet : destination « Enregistrer au format PDF ». Nom suggéré : '+docName('pdf','full'));
