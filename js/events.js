@@ -423,7 +423,9 @@ document.addEventListener('change',async e=>{
   else{onIn(e);if(t.tagName==='SELECT'&&/o$/.test(t.dataset.k||''))render()}
 });
 async function shrink(f){
-  // Compression P0 : max PH_MAX_EDGE px, JPEG PH_JPEG_Q, fallback FileReader si createImageBitmap indisponible
+  // Compression : max PH_MAX_EDGE px, JPEG PH_JPEG_Q.
+  // imageOrientation:"from-image" applique l'EXIF (portrait téléphone) dans les pixels :
+  // indispensable pour que PDF / impression aient la même orientation que l'écran.
   const drawToDataUrl=(bmp)=>{
     const edge=Math.max(bmp.width,bmp.height);
     const s=edge>PH_MAX_EDGE?(PH_MAX_EDGE/edge):1;
@@ -439,11 +441,18 @@ async function shrink(f){
   };
   try{
     if(typeof createImageBitmap==='function'){
-      const bmp=await createImageBitmap(f);
+      let bmp;
+      try{
+        // Spec moderne : respecte Orientation EXIF (6/8/3…)
+        bmp=await createImageBitmap(f,{imageOrientation:'from-image'});
+      }catch(e1){
+        // Anciens navigateurs sans l'option
+        bmp=await createImageBitmap(f);
+      }
       return drawToDataUrl(bmp);
     }
   }catch(e){console.warn('createImageBitmap',e)}
-  // Fallback FileReader + Image
+  // Fallback FileReader + Image (beaucoup de moteurs appliquent l'EXIF au décodage <img>)
   const dataUrl=await new Promise((resolve,reject)=>{
     const fr=new FileReader();
     fr.onload=()=>resolve(fr.result);
