@@ -107,8 +107,7 @@ img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-
 .runhdr .rh-right{flex:0 0 auto;font-variant-numeric:tabular-nums;color:#5d6d76}
 .runhdr-fixed{display:none}
 /* Impression : marge haute pour l'en-tête de page + numéros via @page */
-@page{size:A4;margin:18mm 10mm 14mm 10mm}
-/* __EDL_PAGE_HDR__ injecté dynamiquement ci-dessous */
+/* @page (marges + en-tête + n° de page) injecté dynamiquement via pageMarginCss */
 @media print{
   body{margin:0;padding:0;max-width:none}
   .hdband{border-radius:8px}
@@ -137,23 +136,45 @@ img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-
     S.v.date?fmtDate(S.v.date):''
   ].filter(Boolean);
   const hdrLeft=hdrParts.join(' · ')||title;
-  // Variable CSS pour les boîtes de marge @page (impression)
-  // CSS string-safe pour content: "..."
-  // En-tête répété (position:fixed) + n° de page via compteurs d'impression
-  // Bandeau fixe (texte) sur chaque page + n° page via boîte de marge @page (moteurs qui la gèrent)
-  const fixedHdrCss=`@media print{`
-    +`.runhdr-fixed{position:fixed;top:0;left:0;right:0;height:11mm;display:flex!important;align-items:center;justify-content:space-between;gap:8px;padding:0 2mm;font-size:9pt;color:#334;border-bottom:0.3pt solid #bbb;background:#fff;z-index:9999}`
-    +`.runhdr-fixed .rh-left{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
-    +`.runhdr-fixed .rh-right{flex:0 0 auto;min-width:18mm;text-align:right;font-variant-numeric:tabular-nums;color:#445}`
-    +`.runhdr-fixed .rh-right::after{content:counter(page) " / " counter(pages)}`
-    +`}`
-    +`@page{@top-right{content:none}}`;
-  // Si le navigateur gère @top-right, on masque le compteur du bandeau fixe pour éviter un doublon
-  const runhdr=`<div class="runhdr"><div class="rh-left">${esc(hdrLeft)}${light?' <span class="badge-mode">photos limitées</span>':''}</div><div class="rh-right"></div></div>`
-    +`<div class="runhdr runhdr-fixed" aria-hidden="true"><div class="rh-left">${esc(hdrLeft)}</div><div class="rh-right"></div></div>`;
-  const footer=`<div class="footer-note">Document généré par EDL 06 IMMO — ${esc(title)} — ${esc(new Date().toLocaleString('fr-FR'))}. Les couleurs d’état sont intentionnelles à l’impression.</div>`;
+  // Échapper pour content:"..." en CSS
+  const cssStr=s=>String(s||'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r?\n/g,' ');
+  /*
+   * Pagination : les compteurs CSS page/pages ne fonctionnent QUE dans les
+   * boîtes de marge @page (@top-right / @bottom-right). Sur un élément HTML
+   * (même position:fixed) Chrome/Safari affichent 0/0 — d'où le bug précédent.
+   */
+  const pageMarginCss=
+    '@page{'
+    +'size:A4;'
+    +'margin:15mm 10mm 16mm 10mm;'
+    +'@top-left{'
+    +'content:"'+cssStr(hdrLeft)+'";'
+    +'font-size:8.5pt;color:#333;'
+    +'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+    +'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+    +'vertical-align:middle;'
+    +'}'
+    +'@top-right{'
+    +'content:counter(page) " / " counter(pages);'
+    +'font-size:8.5pt;color:#333;'
+    +'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
+    +'font-variant-numeric:tabular-nums;'
+    +'vertical-align:middle;'
+    +'}'
+    +'}';
+  // Bandeau fixe : TEXTE seul, sans compteur (secours si @top-left absent)
+  const fixedHdrCss='@media print{'
+    +'.runhdr-fixed{position:fixed;top:0;left:0;right:0;height:9mm;display:flex!important;align-items:center;'
+    +'padding:0 10mm;font-size:8.5pt;color:#333;background:#fff;z-index:9999;'
+    +'border-bottom:0.3pt solid #ccc;box-sizing:border-box}'
+    +'.runhdr-fixed .rh-left{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:22mm}'
+    +'.runhdr-fixed .rh-right{display:none!important}'
+    +'}';
+  const runhdr='<div class="runhdr"><div class="rh-left">'+esc(hdrLeft)+(light?' <span class="badge-mode">photos limitées</span>':'')+'</div><div class="rh-right"></div></div>'
+    +'<div class="runhdr runhdr-fixed" aria-hidden="true"><div class="rh-left">'+esc(hdrLeft)+'</div><div class="rh-right"></div></div>';
+  const footer='<div class="footer-note">Document généré par EDL 06 IMMO — '+esc(title)+' — '+esc(new Date().toLocaleString('fr-FR'))+'. Les couleurs d’état sont intentionnelles à l’impression.</div>';
 
-  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+fixedHdrCss+'</style></head><body>'+runhdr+h+footer+'</body></html>';
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+pageMarginCss+fixedHdrCss+'</style></head><body>'+runhdr+h+footer+'</body></html>';
 }
 function safeFilePart(s){return String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim()}
 function docTitle(){
