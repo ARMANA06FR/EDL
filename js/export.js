@@ -101,29 +101,59 @@ img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-
 .docmeta{font-size:11.5px;color:#5d6d76;margin:0 0 10px}
 .badge-mode{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eef3f5;color:#334;margin-left:6px;vertical-align:middle}
 .footer-note{margin-top:22px;padding-top:10px;border-top:1px solid #e2e6e8;font-size:11px;color:#5d6d76;page-break-inside:avoid}
-@page{size:A4;margin:12mm 10mm 14mm 10mm}
+/* En-tête écran (HTML) */
+.runhdr{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11.5px;color:#334;border-bottom:1px solid #e2e6e8;padding:6px 0 8px;margin:0 0 12px;page-break-inside:avoid}
+.runhdr .rh-left{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.runhdr .rh-right{flex:0 0 auto;font-variant-numeric:tabular-nums;color:#5d6d76}
+.runhdr-fixed{display:none}
+/* Impression : marge haute pour l'en-tête de page + numéros via @page */
+@page{size:A4;margin:18mm 10mm 14mm 10mm}
+/* __EDL_PAGE_HDR__ injecté dynamiquement ci-dessous */
 @media print{
   body{margin:0;padding:0;max-width:none}
   .hdband{border-radius:8px}
   a{color:inherit;text-decoration:none}
-  /* Flex + photos : certains moteurs d'impression (Safari/Chrome mobile) inversent
-     ou tournent des JPEG portrait. On repasse en flux inline-block à l'impression. */
+  /* En-tête écran masqué ; le fixe sert de secours si @page margin boxes absentes */
+  .runhdr:not(.runhdr-fixed),.docmeta{display:none!important}
+  /* Flex + photos : éviter rotations fantômes à l'impression */
   .ph-figs,.photos{display:block;line-height:0}
   .ph-fig{display:inline-block;vertical-align:top;line-height:1.3;margin:0 8px 10px 0}
   .ph-fig img,img{image-orientation:none!important;-webkit-transform:none!important;transform:none!important;max-width:${imgMax}px!important;max-height:${imgMaxH}px!important;width:auto!important;height:auto!important}
 }
 `.replace(/\n/g,'');
 
-  const metaBits=[
-    S.v.rdv&&('N° RDV '+S.v.rdv),
-    S.v.date&&('Date '+fmtDate(S.v.date)),
-    S.v.ville||S.v.adr||'',
-    light?'Version légère':'Version complète'
+  // En-tête de page : RDV · type · locataire(s) · date
+  const typHdr=S.v.sensE&&S.v.sensS?'Entrant-Sortant':(S.v.sensE?'Entrant':(S.v.sensS?'Sortant':'EDL'));
+  const locNames=[];
+  const pushLoc=n=>{n=(n||'').trim();if(n&&!locNames.includes(n))locNames.push(n)};
+  if(S.v.sensS){pushLoc(S.v.sor);(S.locS||[]).forEach(o=>pushLoc(S.v['locS'+o.id+'.n']))}
+  if(S.v.sensE){pushLoc(S.v.ent);(S.locE||[]).forEach(o=>pushLoc(S.v['locE'+o.id+'.n']))}
+  // Si aucun sens coché, prendre tous les noms connus
+  if(!S.v.sensE&&!S.v.sensS){pushLoc(S.v.sor);pushLoc(S.v.ent);(S.locS||[]).forEach(o=>pushLoc(S.v['locS'+o.id+'.n']));(S.locE||[]).forEach(o=>pushLoc(S.v['locE'+o.id+'.n']))}
+  const hdrParts=[
+    S.v.rdv&&('N° RDV '+String(S.v.rdv).trim()),
+    typHdr,
+    locNames.length?locNames.join(', '):'',
+    S.v.date?fmtDate(S.v.date):''
   ].filter(Boolean);
-  const meta=`<p class="docmeta">${esc(metaBits.join(' · '))}${light?'<span class="badge-mode">photos limitées</span>':''}</p>`;
-  const footer=`<div class="footer-note">Document généré par EDL 06 IMMO — ${esc(title)} — ${light?'export léger':'export complet'} — ${esc(new Date().toLocaleString('fr-FR'))}. Les couleurs d’état sont intentionnelles à l’impression.</div>`;
+  const hdrLeft=hdrParts.join(' · ')||title;
+  // Variable CSS pour les boîtes de marge @page (impression)
+  // CSS string-safe pour content: "..."
+  // En-tête répété (position:fixed) + n° de page via compteurs d'impression
+  // Bandeau fixe (texte) sur chaque page + n° page via boîte de marge @page (moteurs qui la gèrent)
+  const fixedHdrCss=`@media print{`
+    +`.runhdr-fixed{position:fixed;top:0;left:0;right:0;height:11mm;display:flex!important;align-items:center;justify-content:space-between;gap:8px;padding:0 2mm;font-size:9pt;color:#334;border-bottom:0.3pt solid #bbb;background:#fff;z-index:9999}`
+    +`.runhdr-fixed .rh-left{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
+    +`.runhdr-fixed .rh-right{flex:0 0 auto;min-width:18mm;text-align:right;font-variant-numeric:tabular-nums;color:#445}`
+    +`.runhdr-fixed .rh-right::after{content:counter(page) " / " counter(pages)}`
+    +`}`
+    +`@page{@top-right{content:none}}`;
+  // Si le navigateur gère @top-right, on masque le compteur du bandeau fixe pour éviter un doublon
+  const runhdr=`<div class="runhdr"><div class="rh-left">${esc(hdrLeft)}${light?' <span class="badge-mode">photos limitées</span>':''}</div><div class="rh-right"></div></div>`
+    +`<div class="runhdr runhdr-fixed" aria-hidden="true"><div class="rh-left">${esc(hdrLeft)}</div><div class="rh-right"></div></div>`;
+  const footer=`<div class="footer-note">Document généré par EDL 06 IMMO — ${esc(title)} — ${esc(new Date().toLocaleString('fr-FR'))}. Les couleurs d’état sont intentionnelles à l’impression.</div>`;
 
-  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+'</style></head><body>'+meta+h+footer+'</body></html>';
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+css+fixedHdrCss+'</style></head><body>'+runhdr+h+footer+'</body></html>';
 }
 function safeFilePart(s){return String(s||'').trim().replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim()}
 function docTitle(){
