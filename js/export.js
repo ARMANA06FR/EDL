@@ -100,16 +100,16 @@ thead{display:table-header-group}
 tr{page-break-inside:avoid;break-inside:avoid-page}
 td,th{border:1px solid #e2e6e8;padding:6px 8px;text-align:left;vertical-align:top}tr td:first-child,tr th:first-child{border-radius:8px 0 0 8px}tr td:last-child,tr th:last-child{border-radius:0 8px 8px 0}
 th{background:#eef3f5;font-weight:600}
-img{max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px;page-break-inside:avoid;image-orientation:none;-webkit-transform:none;transform:none}
+img:not(.hdlogo){max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;margin:3px;border-radius:6px;page-break-inside:avoid;image-orientation:none;-webkit-transform:none;transform:none}
 .ph-figs{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 12px;align-items:flex-start}
 .ph-fig{margin:0;page-break-inside:avoid;break-inside:avoid-page;max-width:${imgMax}px;display:inline-block;vertical-align:top}
 .ph-fig img{display:block;margin:0;max-width:${imgMax}px;max-height:${imgMaxH}px;width:auto;height:auto;object-fit:contain;image-orientation:none;-webkit-transform:none;transform:none}
 .ph-fig figcaption{font-size:11.5px;color:#5d6d76;margin-top:3px;line-height:1.3;text-align:left}
 .photos{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px;page-break-inside:avoid}
-.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;position:relative;min-height:88px;page-break-inside:avoid}
+.hdband{background:#0e6d8c;color:#fff;border-radius:12px;padding:12px 14px;margin-bottom:12px;position:relative;min-height:72px;page-break-inside:avoid}
 .hdband .hdrow{position:relative;display:block}
-.hdband .hdlogo{position:absolute;left:0;top:50%;transform:translateY(-50%);width:80px;height:80px;object-fit:contain;background:#fff;border-radius:12px;padding:4px;z-index:1}
-.hdband .hdtext{text-align:center;padding:4px 88px}
+.hdband .hdlogo{position:absolute;left:0;top:50%;transform:translateY(-50%);width:56px;height:56px;max-width:56px;max-height:56px;object-fit:contain;background:#fff;border-radius:10px;padding:3px;z-index:1}
+.hdband .hdtext{text-align:center;padding:4px 64px}
 .hdband .brand{font-weight:800;font-size:24px;letter-spacing:.06em;display:block}
 .hdband .sub{font-size:12.5px;opacity:.9;display:block}
 .hdband .subname{font-size:14px;font-weight:600;display:block;margin-top:6px}
@@ -129,7 +129,7 @@ ${forPrint?'':'@page{size:A4;margin:12mm 10mm 14mm 10mm}'}
   /* Flex + photos : éviter rotations fantômes à l'impression */
   .ph-figs,.photos{display:block;line-height:0}
   .ph-fig{display:inline-block;vertical-align:top;line-height:1.3;margin:0 8px 10px 0}
-  .ph-fig img,img{image-orientation:none!important;-webkit-transform:none!important;transform:none!important;max-width:${imgMax}px!important;max-height:${imgMaxH}px!important;width:auto!important;height:auto!important}
+  .ph-fig img,img:not(.hdlogo){image-orientation:none!important;-webkit-transform:none!important;transform:none!important;max-width:${imgMax}px!important;max-height:${imgMaxH}px!important;width:auto!important;height:auto!important}.hdband .hdlogo{width:56px!important;height:56px!important;max-width:56px!important;max-height:56px!important;object-fit:contain!important;transform:translateY(-50%)!important;-webkit-transform:translateY(-50%)!important}
 }
 `.replace(/\n/g,'');
 
